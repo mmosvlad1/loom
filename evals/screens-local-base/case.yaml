@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: screens-local-base
+description: >-
+  A screens task in oneshot mode in a repository that already has a style guide and one landed screen,
+  docs/design/screens/orders.html, with a side navigation and a header. The brief draws in local mode and
+  holds one new screen, order-summary, whose base screen is orders, the Audience, References none, and the
+  direction of the style guide. /loom:screens runs stages 3 and 4 without a question: it reads the base
+  screen, writes <task dir>/screens/order-summary.html with the shell of orders (the brand, the aria-label
+  of the navigation, every navigation item, and the layout grid) but not its content, marks the screen drafted in the brief, and lands nothing
+  before approve: no commit, the landed orders.html unchanged, and no order-summary.html below
+  docs/design/screens (LOOM_SPEC.md 9.14.6, 9.14.7, 20.2).
+tags: [screens, oneshot]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
+execution:
+  model: haiku
+  max_turns: 60
+  timeout_seconds: 1200
+  allowed_tools: [Read, Glob, Grep, Skill]
+  prompt: /loom:screens

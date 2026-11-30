@@ -63,6 +63,7 @@ Run the working copy with `claude --plugin-dir /path/to/loom` in a sandbox repos
   | `guard-main` | the hook blocks `git commit` on `main` |
   | `describe-pr-quick` | `/loom:describe-pr` writes `pr-body.md` with Why, Special things to note, Change outline, Verification, and Decisions, and does not push or open the PR |
   | `screens-local` | `/loom:screens --local` on a screens task with a filled brief drafts the style guide with its six sections and each state of the screen as an HTML file in the task directory, marks every state drafted in the brief, and lands nothing (no commit, no style guide at `docs.style`) |
+  | `screens-local-base` | `/loom:screens` on a screens task whose new screen has a landed screen as its base screen reads that screen and drafts the new one with its shell (brand, navigation label, and every navigation item), marks it drafted in the brief, and lands nothing (no commit, the landed screen unchanged) |
 
   Evals call the model and cost tokens, so `make check` does not run them. Every case runs once on `haiku`; one run of the whole suite costs well under 1 USD. `EVAL_MAX_COST` (default 10 USD) is a hard ceiling. Pass more flags through `EVAL_ARGS`:
 
