@@ -29,6 +29,9 @@ Scenarios:
   screens-local     the screens task #12 (oneshot) on docs/12-loom-screens, cut from main without a commit;
                     a brief with one screen and its states in the Scope, the Audience, References `none`,
                     and a chosen direction; no style guide and no screen in the repository
+  screens-local-base the screens task #13 (oneshot) on docs/13-loom-screens, cut from main without a commit;
+                    main has the style guide and one landed screen, docs/design/screens/orders.html, with a
+                    side navigation and a header; the brief has one new screen whose base screen is `orders`
 """
 from __future__ import annotations
 
@@ -1167,11 +1170,12 @@ look of the discount line and of an empty cart is open. This task draws the scre
 """
 
 # The brief after stages 1 and 2 (LOOM_SPEC.md 9.14.6): Scope, Audience, References `none`, and a chosen
-# direction. The project has no style guide, so stage 3 drafts one and stage 4 draws the screen.
+# direction. The project has no style guide, so stage 3 drafts one and stage 4 draws the screen. The project
+# has no screen either, so the base screen is `none`; a Scope line without `base:` would add a question.
 SCREENS_BRIEF = """\
 ## Scope
 
-- `order-summary`: default, empty; serves #7 (bulk discount tiers on the receipt)
+- `order-summary`: default, empty; serves #7 (bulk discount tiers on the receipt); base: none (the project has no screen yet)
 
 ## Audience
 
@@ -1217,6 +1221,136 @@ def scenario_screens_local() -> None:
           frontmatter({"task": SCREENS_TASK, "updated": "2026-11-12", "drawing": "local"}) + SCREENS_BRIEF)
 
 
+# ---------------------------------------------------------------------------
+# screens-local-base: a new screen keeps the shell of a landed screen (LOOM_SPEC.md 9.14.6, 20.2)
+# ---------------------------------------------------------------------------
+
+BASE_ISSUE = 13
+BASE_TASK = "%d-loom-screens" % BASE_ISSUE
+BASE_BRANCH = "docs/" + BASE_TASK
+BASE_TASK_DIR = os.path.join(".loom", "tasks", BASE_TASK)
+BASE_ISSUE_URL = "https://github.com/example/shop/issues/%d" % BASE_ISSUE
+# The landed screen that is the base screen of `order-summary`.
+BASE_SCREEN_PATH = "docs/design/screens/orders.html"
+
+# The shell of the base screen: texts that occur only in BASE_SCREEN_HTML (tests/test_evals.py checks this),
+# so a draft that holds them copied the shell from the landed file. The graders of screens-local-base name them.
+BASE_BRAND = "Brindlewick Supply"
+BASE_NAV_LABEL = "Store sections"
+BASE_NAV_ITEMS = ("Catalog", "Orders", "Restock alerts", "Price lists")
+# A text of the content area of the base screen: the landed file still holds it after the run.
+BASE_CONTENT_MARKER = "ORD-1042"
+
+BASE_SCREEN_HTML = '''\
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orders</title>
+<style>
+  body { margin: 0; background: #fdfcf8; color: #1f2933; font: 14px/20px "IBM Plex Mono", monospace; }
+  .topbar { display: flex; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid #d9d4c7; }
+  .brand { font-size: 18px; line-height: 24px; font-weight: 600; }
+  .frame { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
+  .sidenav { border-right: 1px solid #d9d4c7; padding: 16px 8px; }
+  .sidenav ul { list-style: none; margin: 0; padding: 0; }
+  .sidenav a { display: block; padding: 4px 8px; color: #1f2933; text-decoration: none; }
+  .sidenav a[aria-current="page"] { color: #2f6f4f; font-weight: 600; }
+  .sidenav a:focus-visible { outline: 2px solid #2f6f4f; }
+  .content { padding: 16px; }
+  .line { display: flex; justify-content: space-between; border-bottom: 1px solid #d9d4c7; padding: 4px 0; }
+  @media (max-width: 600px) { .frame { grid-template-columns: 1fr; } .sidenav { border-right: 0; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">{brand}</span>
+  <span>Signed in as Dana Okafor</span>
+</header>
+<div class="frame">
+  <nav class="sidenav" aria-label="{nav_label}">
+    <ul>
+      <li><a href="#">{item_0}</a></li>
+      <li><a href="#" aria-current="page">{item_1}</a></li>
+      <li><a href="#">{item_2}</a></li>
+      <li><a href="#">{item_3}</a></li>
+    </ul>
+  </nav>
+  <main class="content">
+    <h1>Orders</h1>
+    <div class="line"><span>{marker} Harbor Lane Books</span><span>412.80</span></div>
+    <div class="line"><span>ORD-1043 Fernhill School</span><span>96.00</span></div>
+  </main>
+</div>
+</body>
+</html>
+'''.replace("{brand}", BASE_BRAND).replace("{nav_label}", BASE_NAV_LABEL).replace(
+    "{marker}", BASE_CONTENT_MARKER).replace("{item_0}", BASE_NAV_ITEMS[0]).replace(
+    "{item_1}", BASE_NAV_ITEMS[1]).replace("{item_2}", BASE_NAV_ITEMS[2]).replace("{item_3}", BASE_NAV_ITEMS[3])
+
+BASE_ISSUE_BODY = """\
+## Context
+
+Issue #7 adds bulk discount tiers to the receipt. The shop has a screen of its orders, but the order summary
+of one order has no screen yet. This task draws it.
+
+## Acceptance Criteria
+
+- [ ] order-summary: the items, the bulk discount line, and the total of a cart with 52 items
+"""
+
+# The brief after stage 1 (LOOM_SPEC.md 9.14.6): one new screen whose base screen is the landed `orders`,
+# the Audience, References `none`, and the direction of the style guide. Stage 2 is skipped (the style
+# guide exists), so stages 3 and 4 run without a question.
+BASE_BRIEF = """\
+## Scope
+
+- `order-summary`: default; serves #7 (bulk discount tiers on the receipt); base: `orders`
+
+## Audience
+
+Shop staff who check one order before they ship it. The order summary must first show what the bulk
+discount saves, then the total.
+
+## References
+
+none
+
+## Direction
+
+Plain ledger: calm and quiet, like a printed paper slip; numbers line up in one column.
+
+## Decisions
+
+- 2026-11-20: References none; the user gave no site, screenshot, or brand asset.
+- 2026-11-20: Base screen of order-summary: orders (the order summary opens from the orders screen).
+
+## Screens
+
+| Screen ID | Status |
+|---|---|
+| order-summary | planned |
+"""
+
+
+def scenario_screens_local_base() -> None:
+    """A screens task on docs/13-loom-screens in a repository with a style guide and one landed screen.
+
+    The brief names the landed `orders` as the base screen of the new `order-summary`. The branch is cut
+    from main and has no commit. So /loom:screens runs stages 3 and 4 without a question, in local mode
+    (the brief records it), and stops before the landing.
+    """
+    build_repo(extra={STYLE_GUIDE_PATH: STYLE_GUIDE_MD, BASE_SCREEN_PATH: BASE_SCREEN_HTML})
+    git("switch", "-q", "-c", BASE_BRANCH)
+    fields = {"task": BASE_TASK, "phase": "ticket", "mode": "oneshot", "size": "S",
+              "issue": str(BASE_ISSUE), "url": BASE_ISSUE_URL}
+    write(os.path.join(BASE_TASK_DIR, "00-ticket.md"), frontmatter(fields) + (
+        "# Design screens: order summary\n\nLabels: type:docs, size:S, mode:oneshot\nURL: %s\n\n"
+        % BASE_ISSUE_URL) + BASE_ISSUE_BODY)
+    write(os.path.join(BASE_TASK_DIR, "screens-brief.md"),
+          frontmatter({"task": BASE_TASK, "updated": "2026-11-20", "drawing": "local"}) + BASE_BRIEF)
+
+
 SCENARIOS = {
     "research-full": scenario_research_full,
     "design-full": scenario_design_full,
@@ -1225,6 +1359,7 @@ SCENARIOS = {
     "describe-pr-quick": scenario_describe_pr_quick,
     "design-onboarding": scenario_design_onboarding,
     "screens-local": scenario_screens_local,
+    "screens-local-base": scenario_screens_local_base,
 }
 
 

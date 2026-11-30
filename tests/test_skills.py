@@ -4309,9 +4309,9 @@ class ScreensSkillTest(unittest.TestCase):
     def test_paths_come_from_the_state(self):
         values = before_preconditions("screens")
         self.assertIn("Take `docs.vision`, `docs.style`, `docs.screens`, `design.canvas`, `design.style`, and "
-                      "`design.screens` from the state. Never build a docs path, and never list the screens directory "
-                      "yourself. The one exception is the proposal of [Design paths](#design-paths), from `docs.dir` "
-                      "and `design.pathConflicts` of the state.", values)
+                      "`design.screens` from the state. Never build a docs path. The one exception is the proposal of "
+                      "[Design paths](#design-paths), from `docs.dir` and `design.pathConflicts` of the state. Never "
+                      "list the screens directory yourself", values)
         self.assertIn("`task.screens` is `true`", values)
         self.assertIn("`<branch>` is `docs/<n>-loom-screens`", values)
 
@@ -4330,12 +4330,12 @@ class ScreensSkillTest(unittest.TestCase):
         pre = section(body, "## 1. Check preconditions")
         self.assertNotIn("gh ", pre)
         rule = before_preconditions("screens").split("- **The `gh` check**: ", 1)[1].split("\n- ", 1)[0]
-        for needle in ("only the kickoff, the restore, the [review comments](#review-comments), and the PR update after a "
-                       "landing call `gh`",
+        for needle in ("only the kickoff, the restore, the [review comments](#review-comments), the update issues of a "
+                       "[shell change](#shell-changes), and the PR update after a landing call `gh`",
                        "run `gh issue list --limit 1`",
                        "`Result: gh cannot read the issues: <the error>`, `Next: gh auth login, then /loom:screens "
-                       "<arguments>`", "The stages, feedback on the drafts, and a landing without an open PR need no "
-                       "`gh`."):
+                       "<arguments>`", "The stages, feedback on the drafts (except the update issues of a shell "
+                       "change), and a landing without an open PR need no `gh`."):
             with self.subTest(needle=needle):
                 self.assertIn(needle, rule)
         warning = before_preconditions("screens").split("- **`gh` warnings**: ", 1)[1].split("\n- ", 1)[0]
@@ -4359,7 +4359,7 @@ class ScreensSkillTest(unittest.TestCase):
                     before = body.split(line, 1)[0]
                     self.assertTrue(any(step in before.rsplit("\n## ", 1)[1][:30]
                                         for step in ("4. Kickoff", "5. Restore", "8. Landing"))
-                                    or before.rsplit("\n### ", 1)[1].startswith("Review comments")
+                                    or before.rsplit("\n### ", 1)[1].startswith(("Review comments", "Shell changes"))
                                     or "**The `gh` check**" in line, line)
 
     def test_canvas_or_local_mode(self):
@@ -4574,7 +4574,8 @@ class ScreensSkillTest(unittest.TestCase):
 
     def test_stages_and_their_stops(self):
         stages = section(screens_body(), "## 6. Stages")
-        names = re.findall(r"(?m)^(\d+)\. \*\*(.+?)\.\*\*", stages)
+        # The numbered stages come before the subsections (Base screens, Shell changes, Draw on a base).
+        names = re.findall(r"(?m)^(\d+)\. \*\*(.+?)\.\*\*", stages.split("\n### ", 1)[0])
         self.assertEqual(names, [("1", "Brief"), ("2", "Direction"), ("3", "Style guide"), ("4", "Screens")])
         for needle in ("ask what the Audience and References sections lack", "Stop for the answer",
                        "Skipped when `design.style` is `true`", "2-4 different low-fidelity directions",
@@ -4643,7 +4644,8 @@ class ScreensSkillTest(unittest.TestCase):
         for needle in ("a fix of a landed file, for example by the user",
                        "the newest `done` entry of phase 1 in `log.md` whose `Reviewer:` line names `/loom:screens`",
                        "`git diff --name-only <hash> -- <targets>`", "`git status --porcelain -- <targets>`",
-                       "Before the first landing, only a dirty or untracked target can hold such a change",
+                       "Before the first landing, only a dirty or untracked target, or an update entry that has not "
+                       "landed yet, can hold such a change",
                        "Keep each listed target that also differs from its draft.",
                        "show its `diff` against the draft, and ask which side wins",
                        "**the file**: copy it into the draft first: Read the file, then Write the draft. On a canvas, "
@@ -4666,7 +4668,8 @@ class ScreensSkillTest(unittest.TestCase):
                                                                                               "## 5. Restore"))
         spec = screens_spec()
         for needle in ("Looks for changes outside the drafts first.", "holds a fix of a landed file, for example by "
-                       "the user", "Before the first landing only a dirty or untracked target counts.",
+                       "the user", "Before the first landing only a dirty or untracked target, or an update entry that has not "
+                       "landed yet, counts.",
                        "the file (it copies the file into the draft first", "a third answer is merge",
                        "the question says so and names the draft as the default answer"):
             with self.subTest(spec=needle):
@@ -4971,6 +4974,424 @@ class ScreensSkillTest(unittest.TestCase):
         self.assertTrue(inner.startswith("# Style guide\n"))
         self.assertEqual(re.findall(r"(?m)^## (.+)$", inner), spec_headings)
         self.assertIn("at most 10 lines", inner)
+
+    # Base screens and shell changes (§9.14.6): a new screen keeps the shell of its base screen.
+
+    def test_shell_and_base_screen_in_the_glossary(self):
+        style = shared("writing-style.md")
+        glossary = spec_section("## 3. Glossary", "## 4. Architecture")
+        spec_terms = spec_section("### 9.14 UI design", "#### 9.14.1")
+        meanings = {"shell": "The parts of a screen that it shares with other screens: navigation, header, footer, and "
+                             "the layout grid around the content area",
+                    "base screen": "The existing screen whose shell a new screen keeps"}
+        for term, meaning in meanings.items():
+            with self.subTest(term=term):
+                self.assertIn("| **%s** | %s |" % (term, meaning), style)
+                self.assertIn("| **%s** | %s (§9.14.6) |" % (term, meaning), glossary)
+                self.assertIn("| **%s** | %s (§9.14.6) |" % (term, meaning), spec_terms)
+        self.assertIn("The *shell* of a screen is the parts that it shares with other screens", screens_body())
+        self.assertIn("The *base screen* of a new screen is the existing screen whose shell it keeps", screens_body())
+
+    def test_base_screen_is_written_in_full(self):
+        """"The base" means `origin/<main>` (`<base>..HEAD`): prose says "base screen", the key stays `base:` (§9.14.6)."""
+        body = screens_body()
+        self.assertIn("- **The base**: `origin/<main>` when `git remote get-url origin` succeeds, else `<main>`.", body)
+        new_text = body.split("### Base screens", 1)[1].split("\n## 7. Feedback", 1)[0]
+        new_text += section(body, "## 7. Feedback") + section(body, "## 6. Stages").split("\n### ", 1)[0]
+        for m in re.finditer(r"\bbases?\b", new_text):
+            context = new_text[m.start():m.start() + 12]
+            with self.subTest(context=new_text[max(0, m.start() - 30):m.start() + 20]):
+                self.assertTrue(context.startswith(("base screen", "base:", "base-screen")), context)  # or an anchor
+        self.assertNotIn("<base>.html", body)
+        self.assertIn("`<task dir>/screens/<base screen ID>.html`", body)
+        self.assertIn("base: `<base screen ID>`", reference("screens", "brief-template.md"))
+
+    def test_base_screens(self):
+        """Each screen of the scope names its base screen; the kickoff proposes them cheaply (§9.14.6)."""
+        body = screens_body()
+        base = body.split("### Base screens", 1)[1].split("\n### ", 1)[0]
+        for needle in ("the screen ID of a path of `design.screens`;",
+                       "the screen ID of another screen of this Scope that is drawn before it;",
+                       # Review item 5: none only for the first screen of a first Scope, or an own shell on purpose.
+                       "`none`, for the first screen of the Scope when the project has no screen yet, or for a screen "
+                       "with its own shell on purpose (a sign-in page beside an app with a side menu). The Scope line "
+                       "then says why, in a few words.",
+                       "When the project has no screen yet, each other screen of the Scope takes a screen of the Scope "
+                       "that is drawn before it, unless it has its own shell on purpose.",
+                       "A state of a screen (`<screen ID>--<state>`) always has its default state as its base screen. "
+                       "It needs no entry.",
+                       "The screen of another covered update issue is its own base screen.",
+                       "Pick the candidates from `design.screens` by screen ID",
+                       "by the open issues whose `## Screens` sections name them",
+                       "Read at most 3 candidates in full",
+                       # Review item 13: no stop of its own for the choice between two shells.
+                       "When two candidates have different shells, name both, and ask which one in the message of the "
+                       "proposal, not in a stop of its own.",
+                       "The user confirms the base screens with the Scope: in the kickoff, in the one confirmation of "
+                       "step 4."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, base)
+        kickoff = section(body, "## 4. Kickoff")
+        step4 = kickoff.split("4. **Scope.**", 1)[1].split("\n5. ", 1)[0]
+        self.assertIn("Each screen names its base screen. Propose the base screens as [Base screens](#base-screens) "
+                      "describes.", step4)
+        self.assertIn("Ask for confirmation once. It covers the base screens, the choice between two shells ([Base "
+                      "screens](#base-screens)), and the choice for the affected screens of a shell change.", step4)
+        # Review item 16: the confirmation is named once, in the scope step.
+        self.assertEqual(body.count("It covers the base screens"), 1)
+        self.assertIn("the confirmed Scope with the base screen of each screen", kickoff)
+        spec = screens_spec()
+        for needle in ("Each screen also names its base screen", "It Reads at most 3 of them in full",
+                       "When two candidates have different shells, it names both and asks which one in the message of "
+                       "the proposal, not in a stop of its own.",
+                       "The one confirmation of this step covers them, the base screens, and the choice for the screens "
+                       "that a shell change affects; the user can name other paths instead.",
+                       "`none` fits the first screen of the scope when the project has no screen yet",
+                       "each other screen of the scope takes a screen of the scope that is drawn before it"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+        self.assertNotIn("The one confirmation of step 5 covers them", spec)
+        self.assertNotIn("Before this change, `screens` drew", spec)
+        self.assertIn("**Base screens and shell changes.** A new screen keeps the shell of its base screen, and a shell "
+                      "change reaches the existing screens.", spec)
+
+    def test_covered_update_issues_join_the_scope(self):
+        """Review item 4: both ends agree on the Acceptance Criteria line of a "leave them" issue (§9.14.6)."""
+        body = screens_body()
+        step4 = section(body, "## 4. Kickoff").split("4. **Scope.**", 1)[1].split("\n5. ", 1)[0]
+        for needle in ("A covered update issue whose Acceptance Criteria has `<screen ID>: shell updated (<change>)` "
+                       "joins the Scope as an update entry, with its `Shell change:` line",
+                       "Any other covered update issue joins the Scope as a screen whose base screen is its own landed "
+                       "file: `` base: `<screen ID>` ``.",
+                       # Review item 3: an issue that an earlier run created for a later task is not offered.
+                       "Leave out an update issue whose Context names the issue that becomes the issue of this task"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step4)
+        shell = body.split("### Shell changes", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("the Acceptance Criteria line `- [ ] <screen ID>: shell updated (<change>)`", shell)
+        spec = screens_spec()
+        for needle in ("A covered update issue whose Acceptance Criteria has `<screen ID>: shell updated (<change>)`",
+                       "Any other covered update issue joins as a screen whose base screen is its own landed file.",
+                       "The list leaves out an update issue whose Context names the issue that becomes the issue of this "
+                       "task", "the Acceptance Criteria line `- [ ] <screen ID>: shell updated (<change>)`"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_missing_base_screens(self):
+        """Review item 12: a restore or an old brief gets its base screens before stage 3, in stage 1's message when it asks."""
+        body = screens_body()
+        restore = section(body, "## 5. Restore")
+        self.assertIn("The Scope lines have no `base:` yet: [Missing base screens](#6-stages) adds them.", restore)
+        self.assertIn("An update entry is `drafted` only when this task drew it", restore)
+        self.assertNotIn("\n7. ", restore.split("### Landed files as drafts", 1)[0])
+        stages = section(body, "## 6. Stages")
+        missing = stages.split("**Missing base screens.**", 1)[1].split("\n1. **Brief.**", 1)[0]
+        for needle in ("comes from a restore, or from a brief written before base screens existed",
+                       "before stage 3, also when the brief already holds the result of stage 3",
+                       "When `design.screens` is empty, write the base screens without a question: "
+                       "`base: none (the project has no screen yet)` for the first screen of the Scope, and the first "
+                       "screen as the base screen of each other one.",
+                       "Otherwise propose the base screens as [Base screens](#base-screens) describes.",
+                       "When stage 1 asks its question in this run, put the base screens in the same message.",
+                       "Otherwise ask once before stage 3, so stages 3 and 4 still run without a stop between them."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, missing)
+        self.assertLess(stages.index("**Missing base screens.**"), stages.index("3. **Style guide.**"))
+        self.assertIn("besides the question of Missing base screens below", stages)
+        spec = screens_spec()
+        for needle in ("The issue holds no base screens: the stages add them (missing base screens, below).",
+                       "besides one question about missing base screens",
+                       "When `design.screens` is empty, `screens` writes them without a question",
+                       "When stage 1 asks its question in the same run, the base screens go into that message"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_draw_on_a_base_screen(self):
+        """A screen is drawn after its base screen and keeps its shell, copied from the file that was read (§9.14.6)."""
+        body = screens_body()
+        stages = section(body, "## 6. Stages")
+        stage4 = stages.split("4. **Screens.**", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("Draw a screen after its base screen, and keep its shell ([Draw on a base screen]"
+                      "(#draw-on-a-base-screen)).", stage4)
+        self.assertIn("Draw each update entry as [Shell changes](#shell-changes) describes.", stage4)
+        draw = body.split("### Draw on a base screen", 1)[1].split("\n## ", 1)[0]
+        for needle in ("Read the base screen in full",
+                       "on a canvas: its artboard file from [the canvas read](#read-the-canvas); without an artboard, "
+                       "its landed file of `design.screens` (an image: see below);",
+                       "in local mode: the draft `<task dir>/screens/<base screen ID>.html` when it exists, else its "
+                       "landed file of `design.screens`.",
+                       "copy its markup and its styles from the file that you read, never from memory",
+                       "the content area;", "the active item of the navigation;",
+                       "what a `Shell change:` line of the Scope names.",
+                       "Draw the other states of a screen from its drafted default state, the same way.",
+                       "Read it as an image, and rebuild its shell to match.",
+                       "`Warning: <screen ID>: the shell of <base screen ID> is rebuilt from an image, not copied`",
+                       "A `.dc.html` base screen in local mode: Read it as text. Translate its shell to plain HTML with "
+                       "the same structure and labels.",
+                       "`Warning: <screen ID>: the shell of <base screen ID> is translated from a .dc.html file`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, draw)
+        # Review item 16: the shell rule lives in stage 4 (a pointer) and in Draw on a base screen only.
+        local = section(body, "## 9. Canvas and local mode").split("### Local mode", 1)[1].split("### ", 1)[0]
+        self.assertNotIn("shell", local)
+        canvas = section(body, "## 9. Canvas and local mode").split("### Read the canvas", 1)[0]
+        self.assertIn("- **Shell.** Where the Design type's instructions offer shared components or a design system, use "
+                      "them for the shell.\n", canvas)
+        spec = screens_spec()
+        for needle in ("A screen is drawn after its base screen.",
+                       "in local mode the draft `<task dir>/screens/<base screen ID>.html` when it exists, else the "
+                       "landed file of `design.screens`", "or its landed file of `design.screens` when it has no artboard",
+                       "copied from the file that it read, never from memory",
+                       "It changes only the content area, the active item of the navigation, and what a recorded shell "
+                       "change names.", "The other states of a screen are drawn from its drafted default state the same "
+                       "way.", "An image base screen (`.png`, `.jpg`, …) is Read as an image",
+                       "A `.dc.html` base screen in local mode is Read as text",
+                       "Where the Design type's instructions offer shared components or a design system, `screens` uses "
+                       "them for the shell.", "it is copied from its base screen (§9.14.6)"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_shell_changes(self):
+        """A change of the shell reaches every existing screen with that shell, or the user leaves them (§9.14.6)."""
+        body = screens_body()
+        shell = body.split("### Shell changes", 1)[1].split("\n### ", 1)[0]
+        for needle in ("a new tab, a new or renamed navigation item, a changed header",
+                       "Record it in the Scope of the brief as a line `Shell change: <what changes>`, one line per change.",
+                       "Search for a text of the shell region, for example a navigation label",
+                       # Review item 1: Grep in both modes; the canvas read adds artboards without a landed file.
+                       "in local mode and on a canvas: the Grep tool, `path` set to `docs.screens`. It is a content "
+                       "search: keep only the matches that are paths of `design.screens`;",
+                       "on a canvas, also the files of [the canvas read](#read-the-canvas): they find the artboards of a "
+                       "screen ID that has no landed file.",
+                       "Leave out the screens of the Scope: they get the change when they are drawn.",
+                       # Review item 11.
+                       "In local mode, a landed `.dc.html` or image screen cannot be updated: name it, and treat it as "
+                       "**leave them** below. It gets the update issue, the Decisions line, and so the warning.",
+                       "**Ask once**: in the kickoff, in the confirmation of step 4; for feedback, in one question.",
+                       # Review item 10: the gh check before the question of a feedback.
+                       "For feedback, run [the `gh` check](#values) before the question. When it fails, offer only "
+                       "**update them in this task**, or **leave them** without issues.",
+                       "**Update them in this task** (recommended)",
+                       "`` `<screen ID>`: update the shell (<change>) ``, and gets a row in Screens",
+                       "For feedback after the issue exists, do not edit the issue: the brief is the record.",
+                       "Apply only the shell change, and change nothing else.",
+                       # Review item 9.
+                       "When the screen already shows the change (a restore on a canvas), mark it `drafted`, and draw "
+                       "nothing.",
+                       "In local mode, the draft starts as a copy of the landed file",
+                       # Review item 1: an update entry without an artboard starts from its landed file.
+                       "Without an artboard, start from the landed file: Read it, and publish it as the artboard of its "
+                       "screen ID. Then apply the change, and publish again.",
+                       "The landing lands it as a changed file, after it compares the landed file with the draft again",
+                       # Review item 3: the issues after the branch exists.
+                       "Create the issues after the branch of this task exists (kickoff step 7)",
+                       "`gh issue create --title 'Design screens: update <screen ID>' --body-file "
+                       "<drafts>/issue-update-<screen ID>.md`", "plus `--label type:docs` when that label exists",
+                       "a Context that names the shell change and the screens task `#<n>`",
+                       "No `## Screens` section.",
+                       "These issues are for a later screens task. Never add a `Covers #<k>` line for them to this task."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, shell)
+        self.assertNotIn("Search below `docs.screens`", shell)
+        issues = shell.split("**Update issues.**", 1)[1]
+        self.assertLess(issues.index("[the `gh` check](#values)"), issues.index("gh issue create"))
+        self.assertLess(shell.index("**Update them in this task**"), shell.index("**Leave them.**"))
+        # Review item 16: the warning is named only in the final message.
+        warning = "`Warning: <k> screens still show the old shell: <screen IDs>`"
+        self.assertEqual(body.count(warning), 1)
+        self.assertIn(warning, section(body, "## 10. Final message"))
+        # The kickoff: one Acceptance Criteria line per update entry; the update issues after the branch, before the brief.
+        kickoff = section(body, "## 4. Kickoff")
+        step5 = kickoff.split("5. **Issue.**", 1)[1].split("\n6. ", 1)[0]
+        self.assertIn("one line per update entry (`- [ ] <screen ID>: shell updated (<change>)`)", step5)
+        self.assertNotIn("update issues", step5)
+        step7 = kickoff.split("7. **Ticket and brief.**", 1)[1].split("\n8. ", 1)[0]
+        self.assertLess(step7.index("Write `<task dir>/00-ticket.md`"), step7.index("Write the brief"))
+        self.assertLess(step7.index("Write the brief"), step7.index("create their update issues"))
+        self.assertLess(kickoff.index("git switch -c <branch>"), kickoff.index("create their update issues"))
+        feedback = section(body, "## 7. Feedback")
+        self.assertIn("Feedback that changes the shell of one screen is a [shell change](#shell-changes). Apply it to "
+                      "every screen of the Scope that shares that shell.", feedback)
+        self.assertIn("It names its base screen ([Base screens](#base-screens)).", feedback)
+        spec = screens_spec()
+        for needle in ("`Shell change: <what changes>`", "a navigation label",
+                       "the Grep tool, `path` set to `docs.screens`, keeping only the matches that are paths of "
+                       "`design.screens`", "for artboards of a screen ID that has no landed file",
+                       "So a canvas session finds the screens that local mode landed, also when `design.canvas` is `null`.",
+                       "The screens of the scope are not listed: they get the change when they are drawn.",
+                       "**Update them in this task** (recommended)", "`- [ ] <screen ID>: shell updated (<change>)`",
+                       "`screens` does not edit the issue: the brief is the record",
+                       "when the screen already shows the change (a restore on a canvas), it is `drafted` without a new "
+                       "drawing", "On a canvas, an update entry without an artboard starts from its landed file",
+                       "it gets the update issue and the warning of **leave them**",
+                       "**Leave them**: `screens` records the decision in Decisions", "the label `type:docs` when it exists",
+                       "a Context that names the shell change and the screens task `#<n>`",
+                       "The `gh` check applies.", "When the user wants no issues, it creates none and writes `none`.",
+                       "Then it Edits the numbers of the issues into the Decisions line in place of `pending`.",
+                       "`Warning: <k> screens still show the old shell: <screen IDs>`",
+                       "this task never adds a `Covers #<k>` line for them",
+                       "the update issues of a shell change (below)",
+                       "It runs the `gh` check before that question; when the check fails, it offers only an update in "
+                       "this task, or **leave them** without issues.",
+                       "the branch and the brief exist first, so a failed step leaves no issue without its task and no "
+                       "task without its brief"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_landing_compares_update_entries_again(self):
+        """Review items 2 (round 1), 1 and 2 (round 2): an unlanded update entry is compared with its landed file,
+        and a hunk outside the shell is a question, never a silent copy back (§9.14.6)."""
+        landing = section(screens_body(), "## 8. Landing")
+        outside = landing.split("**Changes outside the drafts.**", 1)[1].split("\n   2. ", 1)[0]
+        entry = outside.split("**An update entry**", 1)[1].split("\n      - Keep each listed target", 1)[0]
+        for needle in ("that has not landed yet in this task: phase 1 has no `done` entry, or [the branch diff of the "
+                       "screens](#values) does not list its file.", "`/loom:iterate rebase`",
+                       "When the landed file has the extension of the draft, run `git diff --no-index -- <landed file> "
+                       "<draft>`", "Show the `diff` in the plan.",
+                       "A hunk outside the shell can come from the file (it changed after the copy) or from feedback on "
+                       "the draft. Never copy the file back by itself: add the screen to the question below.",
+                       "**the file** means: copy the file into the draft again, and apply the shell change again.",
+                       "**The draft** means: land the draft as it is.",
+                       "When feedback in this task changed the content of that screen, say so, and name the draft as the "
+                       "default answer.",
+                       "When the landed file has another extension (a canvas draft of an `.html` or image screen), skip "
+                       "the check: the formats differ. The plan names the conversion."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, entry)
+        self.assertNotIn("A hunk outside the shell means that the file changed after the copy", landing)
+        plan = landing.split("   2. Show one plan", 1)[1].split("\n2. **Write.**", 1)[0]
+        self.assertIn("each update entry that converts a landed `.html` or image screen to a `.dc.html` screen (canvas): "
+                      "it then renders only on the canvas;", plan)
+        spec = screens_spec()
+        for needle in ("Before the first landing only a dirty or untracked target, or an update entry that has not "
+                       "landed yet, counts.",
+                       "for each update entry that has not landed yet in this task (phase 1 has no `done` entry, or the "
+                       "branch diff of the screens does not list its file)",
+                       "`screens` never copies back by itself: it asks which side wins, in the same question as the "
+                       "other targets", "the draft means: land the draft as it is",
+                       "the question says so and names the draft as the default",
+                       "the check is skipped: the formats differ, and the plan names the conversion instead"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_shell_change_round_2(self):
+        """Round 2, items 2-5: the canvas conversion, the pending issues, no search without screens, the pointers."""
+        body = screens_body()
+        shell = body.split("### Shell changes", 1)[1].split("\n### ", 1)[0]
+        for needle in ("When `design.screens` is empty, skip the Grep below: no screen is landed, and the Scope draws "
+                       "the shell first.",
+                       "On a canvas, name each affected screen whose landed file is not a `.dc.html` file: the update "
+                       "converts it to a `.dc.html` screen that renders only on the canvas, and the landing removes the "
+                       "old file.",
+                       "**Leave them.** Record the decision in Decisions: `<today>: shell change \"<change>\": <screen "
+                       "IDs> keep the old shell; update issues pending`. Then create one update issue per affected "
+                       "screen (below), and Edit their numbers into that line in place of `pending`.",
+                       "When the user wants no issues, write `none` and create none.",
+                       "A Decisions line that still says `update issues pending` comes from a failed `gh issue create`. "
+                       "The next run of `screens` on the branch offers to create the missing issues"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, shell)
+        step7 = section(body, "## 4. Kickoff").split("7. **Ticket and brief.**", 1)[1].split("\n8. ", 1)[0]
+        self.assertLess(step7.index("Write the brief"), step7.index("create their update issues"))
+        self.assertIn("with `update issues pending`", step7)
+        self.assertIn("then Edit their numbers into the Decisions line", step7)
+        template = reference("screens", "brief-template.md")
+        self.assertIn("It is `drafted` only when this task drew it.\n", template)
+        self.assertNotIn("its artboard existed before the task", template)
+        spec = screens_spec()
+        for needle in ("When `design.screens` is empty, the Grep is skipped",
+                       "an update converts it to a `.dc.html` screen that renders only on the canvas",
+                       "with the screen IDs and `update issues pending`",
+                       "A line that still says `pending` comes from a failed `gh issue create`: the next run on the "
+                       "branch offers to create the missing issues first (Where it runs).",
+                       "After the brief, it creates the update issues of **leave them** (below) and Edits their numbers "
+                       "into Decisions"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+        self.assertIn("never list the screens directory (the search of a shell change in `screens` is a content search, "
+                      "not a listing, §9.14.1)", spec_section("## 15. Project Documentation Structure", "## 16."))
+
+    def test_shell_change_round_3(self):
+        """Round 3: the update entry's meaning of "the file", an image without an artboard, the place of the
+        pending offer, and the warning without issues (§9.14.6)."""
+        body = screens_body()
+        landing = section(body, "## 8. Landing")
+        self.assertIn("This meaning holds for such an update entry also when the general check of step 1.1 lists its "
+                      "target.", landing)
+        shell = body.split("### Shell changes", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("A landed image cannot be published as it is: rebuild the screen from the image, and add the image "
+                      "`Warning:` line of [Draw on a base screen](#draw-on-a-base-screen).", shell)
+        draw = body.split("### Draw on a base screen", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("without an artboard, its landed file of `design.screens` (an image: see below);", draw)
+        where = section(body, "## 3. Where it runs").split("### Switch to the screens branch", 1)[0]
+        for needle in ("On a screens branch whose brief has a Decisions line with `update issues pending`",
+                       "offer to create the missing update issues before a row of the table above acts. Run [the `gh` "
+                       "check](#values) first.", "A failed check or a \"no\" does not stop the run: go on with the row."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, where)
+        self.assertIn("offers to create the missing issues first ([Where it runs](#3-where-it-runs))", shell)
+        final = section(body, "## 10. Final message")
+        self.assertIn("When that line says `update issues pending`, end the warning with `; update issues not created`.",
+                      final)
+        spec = screens_spec()
+        for needle in ("`screens` offers to create the missing update issues before a row of the table acts, after the "
+                       "`gh` check. A failed check or a \"no\" does not stop the run.",
+                       "ending with `; update issues not created` while the line says `pending`",
+                       "A landed image cannot be published as it is: `screens` rebuilds the screen from the image",
+                       "(an image is rebuilt, below)",
+                       "also when the general check of the landing lists that target"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_base_screens_are_read_with_the_read_tool(self):
+        """Item 17: an eval run read the base screen with a chained `cat`; the grader base-read wants the Read tool."""
+        body = screens_body()
+        stages = section(body, "## 6. Stages").split("**Missing base screens.**", 1)[0]
+        self.assertIn("Read every file with the Read tool, never with `cat` or another Bash command (`bash-calls.md`)",
+                      stages)
+        self.assertIn("Read and find files with the Read, Grep, and Glob tools, not with `cat`", shared("bash-calls.md"))
+        self.assertIn("Read at most 3 candidates in full, with the Read tool:", body)
+        self.assertIn("Read the base screen in full, with the Read tool:", body)
+        spec = screens_spec()
+        self.assertIn("`screens` Reads the base screen in full, with the Read tool, never with `cat`", spec)
+        self.assertIn("It Reads at most 3 of them in full, with the Read tool:", spec)
+
+    def test_the_shell_search_is_not_a_listing(self):
+        """Review item 8: never list the screens directory; the Grep of a shell change is a content search."""
+        values = before_preconditions("screens")
+        self.assertIn("Never list the screens directory yourself: take the screens from `design.screens`. The Grep of "
+                      "[Shell changes](#shell-changes) is a content search, not a listing: keep only its matches that "
+                      "are paths of `design.screens`.", values)
+        self.assertIn("No skill lists the directory itself: the screens come from `design.screens`. The search of a "
+                      "shell change in `screens` (§9.14.6) is a content search below `docs.screens`, not a listing",
+                      spec_section("#### 9.14.1 Files and configuration", "#### 9.14.2"))
+
+    def test_brief_template_records_the_base_screens_and_shell_changes(self):
+        template = reference("screens", "brief-template.md")
+        inner = template.split("````markdown\n", 1)[1].split("````", 1)[0]
+        scope = inner.split("## Scope", 1)[1].split("\n## ", 1)[0]
+        for line in ("- `<screen ID>`: default, empty, error; serves <the vision item, or #k>; base: `<base screen ID>`",
+                     "- `<screen ID>`: default; serves <the vision item, or #k>; base: none (<reason>)",
+                     "- Shell change: <what changes>", "- `<screen ID>`: update the shell (<change>)"):
+            with self.subTest(line=line):
+                self.assertIn(line + "\n", scope)
+        rules = template.split("## Rules", 1)[1]
+        for needle in ("Each Scope line of a screen ends with its base screen, under the key `base:`",
+                       "`base: none (<reason>)`",
+                       "`none` fits the first screen of the Scope when the project has no screen yet",
+                       "Each other screen of a first Scope takes a screen of the Scope that is drawn before it.",
+                       "A state of a screen has its default state as its base screen and needs no entry.",
+                       "The screen of a covered update issue that is not a shell change is its own base screen.",
+                       "A screen to draw needs `base:` before stage 3",
+                       "gets one line `Shell change: <what changes>`",
+                       "An *update entry* is an existing screen that gets a shell change in this task",
+                       "It has one row in Screens. It is `drafted` only when this task drew it"):
+            with self.subTest(rule=needle):
+                self.assertIn(needle, rules)
+        block = spec_section(SCREENS_SPEC_START, "**Stages.**").split("```markdown\n", 1)[1].split("```", 1)[0]
+        self.assertIn("base: `<base screen ID>`   (or base: none (<reason>))", block)
+        self.assertIn("one line `Shell change: <what changes>` per shell change", block)
+        self.assertIn("each screen with its base screen", spec_section("### 13.2 Working artifacts", "### 13.3"))
 
 
 class ScreensTaskInOtherSkillsTest(unittest.TestCase):

@@ -92,5 +92,7 @@ Define a term the first time you use it. Then use it with that meaning only.
 | **canvas** | The Claude Design artifact that `screens` draws on | "board", "design file", "project" |
 | **local mode** | `screens` without a canvas: it writes each screen as a plain HTML file | "offline mode", "fallback" |
 | **stage** | One step of a screens task in `screens`: brief, direction, style guide, screens | "phase" (it means a workflow step that produces an artifact), "step" alone |
+| **shell** | The parts of a screen that it shares with other screens: navigation, header, footer, and the layout grid around the content area | "chrome", "frame", "app layout" |
+| **base screen** | The existing screen whose shell a new screen keeps | "parent screen", "template screen", "master" |
 
 The word "design" alone keeps one meaning: the design phase and its artifact `03-design.md`.

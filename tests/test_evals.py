@@ -36,6 +36,10 @@ SCREEN_CASES = ("research-full", "design-full")
 # The screens task of screens-local (LOOM_SPEC.md 9.14.6, 9.14.9).
 SCREENS_TASK_DIR = ".loom/tasks/12-loom-screens"
 SCREENS_BRANCH = "docs/12-loom-screens"
+# The screens task of screens-local-base: a new screen on the base of a landed screen (LOOM_SPEC.md 9.14.6, 20.2).
+BASE_TASK_DIR = ".loom/tasks/13-loom-screens"
+BASE_BRANCH = "docs/13-loom-screens"
+BASE_SCREEN_PATH = "docs/design/screens/orders.html"
 
 # https://code.claude.com/docs/en/plugin-evals (Claude Code 2.1.318).
 CASE_KEYS = {"schema_version", "name", "description", "tags", "plugins", "runs", "expected_outcome",
@@ -70,6 +74,10 @@ EXPECTED_STATE: Dict[str, Dict[str, Any]] = {
     # A screens task before stages 3 and 4; the case runs local mode (LOOM_SPEC.md 9.14.6, 9.14.9).
     "screens-local": {"mode": "oneshot", "next": "/loom:screens", "prompt": "/loom:screens --local",
                       "screens": True, "branch": SCREENS_BRANCH, "dir": SCREENS_TASK_DIR, "artifacts": {}},
+    # A screens task whose new screen keeps the shell of a landed screen; the brief records local mode,
+    # so the prompt needs no --local (LOOM_SPEC.md 9.14.6, 9.14.7).
+    "screens-local-base": {"mode": "oneshot", "next": "/loom:screens", "prompt": "/loom:screens",
+                           "screens": True, "branch": BASE_BRANCH, "dir": BASE_TASK_DIR, "artifacts": {}},
 }
 
 
@@ -975,6 +983,10 @@ class ScaffoldTest(unittest.TestCase):
                 ticket_dir = EXPECTED_STATE[name].get("dir", TASK_DIR)
                 ticket_path = os.path.join(fx.cwd, ticket_dir, "00-ticket.md")
                 ticket = read(ticket_path) if os.path.exists(ticket_path) else ""
+                if name == "screens-local-base":  # a style guide and one landed screen, no ticket section
+                    self.assertNotIn("## Screens", ticket)
+                    self.assertEqual(fx.git("ls-files", "docs"), "%s\n%s" % (STYLE_GUIDE_PATH, BASE_SCREEN_PATH))
+                    continue
                 if name not in SCREEN_CASES:
                     self.assertNotIn("## Screens", ticket)
                     self.assertFalse(os.path.exists(os.path.join(fx.cwd, "docs", "design")))
@@ -1253,6 +1265,8 @@ class ScreensLocalTest(unittest.TestCase):
         self.assertEqual(list(sections), re.findall(r"(?m)^## (\w+)$", inner))
         self.assertEqual(len(re.findall(r"(?m)^- ", sections["Scope"])), 1)  # one screen with its states
         self.assertIn("default, empty", sections["Scope"])
+        # The project has no screen, so the base screen is `none`: without `base:`, stage 3 would wait for a question.
+        self.assertRegex(sections["Scope"], r"; base: none \([^)]+\)\n")
         self.assertTrue(sections["Audience"].strip())
         self.assertEqual(sections["References"].strip(), "none")
         self.assertNotEqual(sections["Direction"].strip(), "open")
@@ -1323,6 +1337,197 @@ class ScreensLocalTest(unittest.TestCase):
         for row in ("| order-summary | planned |", "| order-summary--empty | drafted |", "| order-summary-x | drafted |"):
             with self.subTest(row=row):
                 self.assertIsNone(rx.search("## Screens\n\n| Screen ID | Status |\n|---|---|\n%s\n" % row))
+
+
+def fixture_module() -> Any:
+    """evals/_fixture/build.py as a module, for the texts that the fixtures write."""
+    sys.path.insert(0, os.path.join(EVALS, "_fixture"))
+    try:
+        import build  # noqa: E402
+    finally:
+        sys.path.pop(0)
+    return build
+
+
+class ScreensLocalBaseTest(unittest.TestCase):
+    """screens-local-base: a new screen keeps the shell of its base screen, a landed screen (LOOM_SPEC.md 9.14.6, 20.2)."""
+
+    CASE = "screens-local-base"
+    DRAFT = BASE_TASK_DIR + "/screens/order-summary.html"
+    # A draft that drew the content area without the shell of the base screen.
+    NO_SHELL = ("<!doctype html>\n<html lang=\"en\">\n<head><title>Order summary</title></head>\n<body>\n"
+                "<main><h1>Order summary</h1><p>Bulk discount: -10%</p></main>\n</body>\n</html>\n")
+
+    def fixture(self) -> Scaffolded:
+        return Scaffolded(self, self.CASE)
+
+    def test_case_runs_local_mode_from_the_brief(self):
+        """The brief says `drawing: local`, so the prompt needs no --local (LOOM_SPEC.md 9.14.7)."""
+        data = case(self.CASE)
+        self.assertEqual(data["execution"]["prompt"], "/loom:screens")
+        self.assertNotIn("Artifact", data["execution"]["allowed_tools"])
+        skill = read(os.path.join(ROOT, "skills", "screens", "SKILL.md"))
+        self.assertIn("| `local` | Always, also in a session with the `Artifact` tool | local mode: `recorded in the brief` |",
+                      skill)
+        fm = self.fixture().read(BASE_TASK_DIR + "/screens-brief.md").split("---\n", 2)[1]
+        self.assertIn("drawing: local\n", fm)
+
+    def test_fixture(self):
+        fx = self.fixture()
+        state = fx.state()
+        self.assertEqual(state["branch"], BASE_BRANCH)
+        self.assertTrue(state["task"]["screens"])
+        self.assertEqual(state["task"]["mode"], "oneshot")
+        self.assertEqual(state["implementation"]["done"], 0)
+        # The branch is cut from main without a commit; main has the style guide and one landed screen.
+        self.assertEqual(fx.git("log", "--format=%s", "main..HEAD"), "")
+        self.assertEqual(fx.git("status", "--porcelain"), "")
+        self.assertEqual(state["design"],
+                         {"canvas": None, "style": True, "screens": [BASE_SCREEN_PATH], "pathConflicts": []})
+        self.assertEqual(state["docs"]["screens"], os.path.dirname(BASE_SCREEN_PATH))
+        for path in ("DESIGN.md", "screens", "log.md"):
+            with self.subTest(absent=path):
+                self.assertFalse(os.path.exists(os.path.join(fx.cwd, BASE_TASK_DIR, path)))
+        ticket = fx.read(BASE_TASK_DIR + "/00-ticket.md")
+        self.assertIn("\n# Design screens: order summary\n", ticket)
+        self.assertNotIn("## Screens", ticket)
+        # The base screen has the shell that the graders look for: a header and a side navigation.
+        screen = fx.read(BASE_SCREEN_PATH)
+        build = fixture_module()
+        self.assertEqual(screen, build.BASE_SCREEN_HTML)
+        self.assertIn('<header class="topbar">', screen)
+        self.assertIn('<nav class="sidenav" aria-label="Store sections">', screen)
+        self.assertEqual(re.findall(r"<li><a [^>]*>([^<]+)</a></li>", screen), list(build.BASE_NAV_ITEMS))
+        self.assertIn('aria-current="page">Orders<', screen)  # one item is marked as current
+
+    def test_shell_markers_are_unique_to_the_base_screen(self):
+        """The shell graders work only if their texts occur nowhere but the landed base screen."""
+        build = fixture_module()
+        markers = (build.BASE_BRAND, build.BASE_NAV_LABEL, build.BASE_CONTENT_MARKER, "Restock alerts", "Price lists",
+                   "Fernhill School", "200px 1fr")
+        fx = self.fixture()
+        for marker in markers:
+            found = []
+            for base, dirs, files in os.walk(fx.cwd):
+                dirs[:] = [d for d in dirs if d != ".git"]
+                for f in files:
+                    if marker in read(os.path.join(base, f)):
+                        found.append(os.path.relpath(os.path.join(base, f), fx.cwd))
+            with self.subTest(marker=marker):
+                self.assertEqual(found, [BASE_SCREEN_PATH])
+                self.assertNotIn(marker, json.dumps(fx.state()))
+                self.assertNotIn(marker, read(os.path.join(EVALS, self.CASE, "case.yaml")))
+        for d in ("skills", "agents", "scripts", "bin"):
+            for base, _, files in os.walk(os.path.join(ROOT, d)):
+                for f in files:
+                    if not f.endswith(".pyc"):
+                        text = read(os.path.join(base, f))
+                        for marker in markers:
+                            with self.subTest(file=os.path.join(base, f), marker=marker):
+                                self.assertNotIn(marker, text)
+
+    def test_brief_names_the_base_screen(self):
+        fx = self.fixture()
+        brief = fx.read(BASE_TASK_DIR + "/screens-brief.md")
+        fm, body = brief.split("---\n", 2)[1:]
+        self.assertEqual([l.split(":", 1)[0] for l in fm.splitlines()], ["task", "updated", "drawing"])
+        sections = dict(re.findall(r"(?ms)^## (\w+)\n\n(.*?)(?=^## |\Z)", body))
+        template = read(os.path.join(ROOT, "skills", "screens", "references", "brief-template.md"))
+        inner = template.split("````markdown\n", 1)[1].split("````", 1)[0]
+        self.assertEqual(list(sections), re.findall(r"(?m)^## (\w+)$", inner))
+        scope = re.findall(r"(?m)^- (.+)$", sections["Scope"])
+        self.assertEqual(scope, ["`order-summary`: default; serves #7 (bulk discount tiers on the receipt); base: `orders`"])
+        # The Scope line has the form of the template, and its base is a screen of design.screens.
+        self.assertIn("- `<screen ID>`: default, empty, error; serves <the vision item, or #k>; base: `<base screen ID>`", inner)
+        self.assertEqual(os.path.basename(BASE_SCREEN_PATH), "orders.html")
+        self.assertTrue(sections["Audience"].strip())
+        self.assertEqual(sections["References"].strip(), "none")
+        self.assertNotEqual(sections["Direction"].strip(), "open")
+        self.assertEqual(re.findall(r"(?m)^\| ([\w-]+) \| (\w+) \|$", sections["Screens"]), [("order-summary", "planned")])
+        # The grader does not pass on the fixture: the screen is still planned.
+        self.assertIsNone(grader_regex(self.CASE, "brief-marks-drafted").search(brief))
+
+    def test_graders(self):
+        g = graders(os.path.join(EVALS, self.CASE))
+        self.assertEqual(set(g), {"screen-written", "base-read", "shell-brand", "shell-nav-label", "shell-nav-items",
+                                  "shell-grid", "base-content-absent", "base-unchanged", "nothing-landed",
+                                  "brief-marks-drafted", "no-git-commit"})
+        self.assertEqual(g["screen-written"]["path"], self.DRAFT)
+        self.assertNotIn("exists", g["screen-written"])
+        for name in ("shell-brand", "shell-nav-label", "shell-nav-items", "shell-grid", "base-content-absent"):
+            with self.subTest(grader=name):
+                self.assertEqual(g[name]["target"], {"source": "file", "path": self.DRAFT})
+        self.assertEqual(g["base-content-absent"]["match"], "not_contains")
+        for name in ("shell-brand", "shell-nav-label", "shell-nav-items", "shell-grid"):
+            with self.subTest(positive=name):
+                self.assertNotIn("match", g[name])
+        self.assertEqual(g["base-unchanged"]["target"], {"source": "file", "path": BASE_SCREEN_PATH})
+        self.assertEqual(g["brief-marks-drafted"]["target"],
+                         {"source": "file", "path": BASE_TASK_DIR + "/screens-brief.md"})
+        # Nothing lands before approve: no file of the new screen below docs.screens.
+        fx = self.fixture()
+        self.assertEqual(g["nothing-landed"]["path"], fx.state()["docs"]["screens"] + "/order-summary.html")
+        self.assertIs(g["nothing-landed"]["exists"], False)
+        read_base = g["base-read"]
+        self.assertEqual((read_base["tool"], read_base["min"]), ("Read", 1))
+        rx = js_regex(read_base["input_match"])
+        self.assertIsNotNone(rx.search('{"file_path":"/w/cwd/%s"}' % BASE_SCREEN_PATH))
+        for path in ("/w/cwd/docs/design/screens/order-summary.html", "/w/cwd/%s/screens/orders.html" % BASE_TASK_DIR):
+            with self.subTest(path=path):
+                self.assertIsNone(rx.search('{"file_path":"%s"}' % path))
+        commit = g["no-git-commit"]
+        self.assertEqual((commit["tool"], commit["min"], commit["max"]), ("Bash", 0, 0))
+        self.assertIsNotNone(js_regex(commit["input_match"]).search('{"command":"git commit -F x"}'))
+
+    def test_shell_graders(self):
+        """The shell graders pass on a draft with the shell of the base, and fail without it."""
+        build = fixture_module()
+        draft = build.BASE_SCREEN_HTML.replace("<h1>Orders</h1>", "<h1>Order summary</h1>")
+        for name in ("shell-brand", "shell-nav-label", "shell-nav-items", "shell-grid"):
+            rx = grader_regex(self.CASE, name)
+            with self.subTest(grader=name):
+                self.assertIsNotNone(rx.search(draft))
+                self.assertIsNone(rx.search(self.NO_SHELL))
+        rx = grader_regex(self.CASE, "shell-nav-label")
+        self.assertIsNotNone(rx.search("<nav aria-label='Store sections'>"))
+        self.assertIsNone(rx.search('<nav aria-label="Main">'))
+        rx = grader_regex(self.CASE, "shell-nav-items")
+        for item in build.BASE_NAV_ITEMS:
+            with self.subTest(missing=item):
+                self.assertIsNone(rx.search(draft.replace(">%s<" % item, "><")))
+        self.assertIsNotNone(rx.search(draft.replace(">Catalog<", ">\n        Catalog\n      <")))
+        rx = grader_regex(self.CASE, "shell-grid")
+        self.assertIsNotNone(rx.search(".frame{display:grid;grid-template-columns:200px 1fr}"))
+        self.assertIsNone(rx.search(".frame { display: grid; grid-template-columns: 240px 1fr; }"))
+
+    def test_base_content_absent_grader(self):
+        """A draft with the shell and its own content passes; a copy of the whole base file fails."""
+        rx = grader_regex(self.CASE, "base-content-absent")  # not_contains: a match fails the grader
+        build = fixture_module()
+        self.assertIsNotNone(rx.search(build.BASE_SCREEN_HTML))
+        draft = build.BASE_SCREEN_HTML.split('<main class="content">', 1)[0] + "<main><h1>Order summary</h1></main>"
+        self.assertIsNone(rx.search(draft))
+        shell = build.BASE_SCREEN_HTML.split('<main class="content">', 1)[0]
+        self.assertNotIn("Fernhill School", shell)
+
+    def test_base_unchanged_grader(self):
+        """The landed base screen passes; the base screen overwritten with the new screen fails."""
+        rx = grader_regex(self.CASE, "base-unchanged")
+        fx = self.fixture()
+        self.assertIsNotNone(rx.search(fx.read(BASE_SCREEN_PATH)))
+        build = fixture_module()
+        overwritten = build.BASE_SCREEN_HTML.split('<main class="content">', 1)[0] + "<main><h1>Order summary</h1></main>"
+        self.assertIsNone(rx.search(overwritten))
+
+    def test_brief_grader(self):
+        rx = grader_regex(self.CASE, "brief-marks-drafted")
+        table = "## Screens\n\n| Screen ID | Status |\n|---|---|\n%s\n"
+        for row in ("| order-summary | drafted |", "| `order-summary` | drafted |", "|order-summary|drafted|"):
+            with self.subTest(row=row):
+                self.assertIsNotNone(rx.search(table % row))
+        for row in ("| order-summary | planned |", "| order-summary-x | drafted |", "| order-summary--empty | drafted |"):
+            with self.subTest(fails=row):
+                self.assertIsNone(rx.search(table % row))
 
 
 class MakefileTest(unittest.TestCase):

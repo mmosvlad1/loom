@@ -67,6 +67,12 @@ This file lists the notable changes of every loom version. The format follows [K
 - `backlog` names `/loom:screens` for a screen that the work needs and the project lacks, and for a recommended `Design screens:` issue.
 - Glossary terms **screens task**, **canvas**, **local mode**, and **stage**.
 - Eval case `screens-local`: `/loom:screens --local` drafts the style guide and both states of the screen of a screens task and lands nothing (7 cases in all).
+- `/loom:screens` keeps the *shell* of the existing screens: the navigation, header, footer, and layout grid that screens share (LOOM_SPEC.md §9.14.6). Before, a new screen got only the colors, fonts, and spacing of the style guide, and the model drew the shell again.
+  - Each screen of the scope names its *base screen* in the brief: an existing screen, a screen of the same scope that is drawn first, or `none` with a reason. The kickoff proposes the base screens from a few existing screens, and you confirm them with the scope. In a project without screens, only the first screen has `none`; the others take an earlier screen of the scope. A restored brief, or a brief without base screens, gets them before the style guide stage, in the question of the brief stage when it asks one.
+  - Before it draws a screen, `screens` reads its base and copies the shell markup and styles from that file. It changes only the content area, the active navigation item, and a recorded shell change. An image or a `.dc.html` base in local mode is rebuilt or translated, with a warning.
+  - A *shell change* (a new tab, a new or renamed navigation item, a changed header), in the scope or in feedback, is recorded in the brief. `screens` finds the existing screens with that shell, also on a canvas for screens that local mode landed, and asks once: update them in this task, or leave them with one `Design screens: update <screen ID>` issue each and a warning in every final message. A later kickoff that covers such an issue turns it into an update. The landing compares each updated screen with its landed file again, so a change of that file after the copy is not lost.
+- Glossary terms **shell** and **base screen**.
+- Eval case `screens-local-base`: `/loom:screens` draws a new screen on the base of a landed screen and keeps its brand, navigation label, and navigation items (8 cases in all).
 
 ### Changed
 
