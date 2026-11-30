@@ -2202,22 +2202,49 @@ def routing_warnings(state: Dict[str, Any]) -> List[str]:
 TREE_SENSITIVE_COMMANDS = ("/loom:describe-pr", "/loom:finish-task")
 
 
-def decide_next(state: Dict[str, Any]) -> Dict[str, str]:
+# Commands that always start in a fresh session (LOOM_SPEC.md 7.1): they read the artifacts alone.
+CLEAR_COMMANDS = ("/loom:design", "/loom:plan", "/loom:describe-pr")
+
+
+def next_clear(state: Dict[str, Any], command: str) -> bool:
+    """Whether the Next: line puts `/clear, then` before `command` (LOOM_SPEC.md 7.1, 7.4). Pure function.
+
+    True before a phase that needs a fresh context: research in full mode
+    (research is blind and must not see the ticket that research-questions
+    read), design, plan, describe-pr, and the first implementation phase
+    after a plan (not oneshot, implementation not started). False for every
+    other command: the light steps continue in the same session. The skills
+    decide `/clear` before /loom:start-task, /loom:backlog, /loom:setup, and
+    /loom:screens themselves: only the session knows whether it did real work.
+    """
+    task = state.get("task") or {}
+    mode = task.get("mode")
+    if command in CLEAR_COMMANDS:
+        return True
+    if command == "/loom:research":
+        return "research-questions" in PHASES_BY_MODE.get(mode, [])
+    if command == "/loom:implement":
+        return mode in ("quick", "full") and not _impl_started(state.get("implementation") or {})
+    return False
+
+
+def decide_next(state: Dict[str, Any]) -> Dict[str, Any]:
     """Return the next step for a state dict. First matching row wins.
 
     Pure function: it reads only `state` (the loom-state JSON without `next`).
     Invariants: /loom:implement only while the plan gate holds (oneshot, or
     04-plan.md approved); /loom:describe-pr and /loom:finish-task only with a
     known working tree (`workingTree` clean or dirty, not null after a failed
-    git status).
+    git status). `clear` comes from next_clear().
     """
-    result = _decide(state)
+    result: Dict[str, Any] = _decide(state)
     if result["command"] in TREE_SENSITIVE_COMMANDS and state.get("workingTree") not in ("clean", "dirty"):
-        return _next(
+        result = _next(
             "/loom:iterate <feedback>",
             "git status failed, so uncommitted changes are unknown; fix the git error in the warnings, "
             "then run /loom:next again (%s needs a known working tree)" % result["command"],
         )
+    result["clear"] = next_clear(state, result["command"])
     return result
 
 

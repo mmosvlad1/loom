@@ -42,9 +42,9 @@ The plan gives the change in one fixed form, inside the `### Changes` of `## Pha
    ```text
    Result: implementation phase <N> not started: .claude/settings.json is unchanged
    <the diff block>
-   Next: apply the change to .claude/settings.json yourself, then /clear, then /loom:implement. To change the plan instead, run /loom:iterate <feedback>.
+   Next: apply the change to .claude/settings.json yourself, then /loom:implement. To change the plan instead, run /loom:iterate <feedback>.
    ```
-   - When earlier implementation phases of the same run are done, the `Result:` line names them first, for example `implementation phase 1 of 3 done (<hash>); implementation phase 2 not started: .claude/settings.json is unchanged`. Keep their `Manual verification:` steps in the message, also in run mode `all`. When there are manual steps, the `Next:` line starts with `run the manual steps, `: `Next: run the manual steps, apply the change to .claude/settings.json yourself, then /clear, then /loom:implement`.
+   - When earlier implementation phases of the same run are done, the `Result:` line names them first, for example `implementation phase 1 of 3 done (<hash>); implementation phase 2 not started: .claude/settings.json is unchanged`. Keep their `Manual verification:` steps in the message, also in run mode `all`. When there are manual steps, the `Next:` line starts with `run the manual steps, `: `Next: run the manual steps, apply the change to .claude/settings.json yourself, then /loom:implement`.
    - From `iterate`, the phase stays blocked. The `Result:` line is `Result: implementation phase <N> stays blocked: .claude/settings.json is unchanged`. The `Next:` line names `/loom:iterate` in place of `/loom:implement`: `implement` refuses a blocked phase.
 
 The change goes into the commit of phase N. When the plan has a settings change for phase N and `.claude/settings.json` is changed in the working tree, stage the file with the files of the phase. Do this also when an earlier run or the user applied the change. A re-run finds the change in the file and skips this section.
@@ -64,7 +64,7 @@ Never send a settings item to the implementer. What you do depends on the phase:
 - **A phase without a commit** (a phase that `implement` builds, or a blocked phase that `iterate` fixes): stop the loop. The result is **blocked**, with the reason `settings: <the item>`. A settings item that comes with other `blocking` items stops the loop too: the reviewer finds the other items again on the next run. The final message ends with:
 
   ```text
-  Next: change .claude/settings.json yourself, then /clear, then /loom:iterate
+  Next: change .claude/settings.json yourself, then /loom:iterate
   ```
 
   On the next `/loom:iterate` of the blocked phase, `iterate` checks each settings item against the file itself.

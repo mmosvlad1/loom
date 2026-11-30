@@ -211,7 +211,7 @@ Run `loom-state --json`. Use the `final-answer.md` format:
 ```text
 Result: PR #<number> opened: <url>
 Warning: <one line per warning, if any>
-Next: /clear, then /loom:finish-task
+Next: /loom:finish-task
 ```
 
 - Add `Docs: <the files written or changed>` and `Issues: <#k, #m>` (created follow-ups) after `Result:`, one line each, when they exist.

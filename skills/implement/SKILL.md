@@ -129,8 +129,8 @@ For implementation phase N:
 **Settings change first.** If the `### Changes` of `## Phase N:` have the heading `` #### `.claude/settings.json` ``, apply that change yourself, as "Settings change" in `implementation-loop.md` describes. It comes before item 1: before the `in-progress` entry and before the implementer. The implementer never edits a settings file.
 
 - Show the `diff`, ask one confirmation, and use the Edit tool (Write for a new file), never a shell command. If nothing is missing in the file, skip it.
-- If the user or the permission system refuses the change, stop: nothing of phase N starts. The final message is the one of `implementation-loop.md`: `Result: implementation phase <N> not started: .claude/settings.json is unchanged`, the `diff`, and `Next: apply the change to .claude/settings.json yourself, then /clear, then /loom:implement`, plus `/loom:iterate <feedback>` to change the plan.
-- If earlier implementation phases of this run are done, name them first in the `Result:` line, for example `implementation phase 1 of 3 done (<hash>); implementation phase 2 not started: …`. Keep their `Manual verification:` steps in the message, also in run mode **all**. When there are manual steps, the `Next:` line starts with `run the manual steps, `: `Next: run the manual steps, apply the change to .claude/settings.json yourself, then /clear, then /loom:implement`.
+- If the user or the permission system refuses the change, stop: nothing of phase N starts. The final message is the one of `implementation-loop.md`: `Result: implementation phase <N> not started: .claude/settings.json is unchanged`, the `diff`, and `Next: apply the change to .claude/settings.json yourself, then /loom:implement`, plus `/loom:iterate <feedback>` to change the plan.
+- If earlier implementation phases of this run are done, name them first in the `Result:` line, for example `implementation phase 1 of 3 done (<hash>); implementation phase 2 not started: …`. Keep their `Manual verification:` steps in the message, also in run mode **all**. When there are manual steps, the `Next:` line starts with `run the manual steps, `: `Next: run the manual steps, apply the change to .claude/settings.json yourself, then /loom:implement`.
 
 1. **Start.** Append `## Phase N — in-progress` to `<task dir>/log.md` (create the file if it is missing), in the form of `log-format.md`. Skip this when the last entry of phase N is already `in-progress` (a resumed phase).
 2. **Loop.** Run the shared `implementation-loop.md` in phase mode:
@@ -181,10 +181,10 @@ Run `loom-state --json` after your last write. Use the `final-answer.md` format:
 - `Manual verification:` with the steps of the phases that need them, grouped by phase. Omit it when there are none.
 - `Warning:` lines from section 1, and one `Warning:` line per blocking deviation you could not record elsewhere.
 - `Next:` from `loom-state`:
-  - After the last phase, map `next.command` as `final-answer.md` describes, for example `/clear, then /loom:describe-pr`, or `/clear, then /loom:finish-task` with an open PR.
-  - With manual steps, write `run the manual steps, then ` before the mapped command: normally `run the manual steps, then /clear, then /loom:implement`; after the last phase `/clear, then /loom:describe-pr`, or `/clear, then /loom:finish-task` with an open PR. If a manual step fails, the user runs `/loom:iterate <feedback>`.
+  - After the last phase, map `next.command` and `next.clear` as `final-answer.md` describes, for example `/clear, then /loom:describe-pr`, or `/loom:finish-task` with an open PR.
+  - With manual steps, write `run the manual steps, then ` before the mapped command: normally `run the manual steps, then /loom:implement` (no `/clear` between implementation phases); after the last phase `run the manual steps, then /clear, then /loom:describe-pr`, or `run the manual steps, then /loom:finish-task` with an open PR. If a manual step fails, the user runs `/loom:iterate <feedback>`.
   - Blocked: `/loom:iterate <fix>`; the user may add hints, e.g. `/loom:iterate the test needs the fixture from phase 1`.
-  - Blocked with a `settings:` reason: `Next: change .claude/settings.json yourself, then /clear, then /loom:iterate`. No loom agent can change a settings file.
+  - Blocked with a `settings:` reason: `Next: change .claude/settings.json yourself, then /loom:iterate`. No loom agent can change a settings file.
 
 A refused settings change ends with the `Result:` message of "Settings change first" in section 4, not with `Artifact` and `Status`.
 

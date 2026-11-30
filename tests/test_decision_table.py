@@ -57,7 +57,8 @@ class DecisionTableTest(unittest.TestCase):
         before = copy.deepcopy(s)
         result = decide(s)
         self.assertEqual(s, before, "decide_next must not mutate its input")
-        self.assertEqual(set(result), {"command", "reason"})
+        self.assertEqual(set(result), {"command", "reason", "clear"})
+        self.assertIsInstance(result["clear"], bool)
         self.assertEqual(result["command"], command, result)
         if reason_part:
             self.assertIn(reason_part, result["reason"])
@@ -1001,6 +1002,117 @@ class PlanGateTest(unittest.TestCase):
         s = state(workingTree="dirty")
         s["task"]["archived"] = True
         self.assertEqual(warn(s), [])
+
+
+class NextClearTest(unittest.TestCase):
+    """next.clear: `/clear, then` only before a phase that needs a fresh context (LOOM_SPEC.md 7.1, 7.4)."""
+
+    assertNext = DecisionTableTest.assertNext
+
+    def assertClear(self, s: Dict[str, Any], command: str, clear: bool) -> None:
+        r = self.assertNext(s, command)
+        self.assertIs(r["clear"], clear, r)
+
+    def test_first_phase_after_start_task_has_no_clear(self):
+        self.assertClear(state(), "/loom:research-questions", False)
+        self.assertClear(state("quick"), "/loom:research", False)
+        self.assertClear(state("oneshot", implementation=impl(1, 0)), "/loom:implement", False)
+
+    def test_research_is_blind_in_full_mode_only(self):
+        self.assertClear(state(artifacts=[art("research-questions", "approved")]), "/loom:research", True)
+        self.assertClear(state(artifacts=[art("research-questions", "in-review")]), "/loom:research", True)
+        self.assertClear(state("quick", [art("research", "draft")]), "/loom:research", False)
+
+    def test_design_and_plan(self):
+        self.assertClear(state(artifacts=[art("research-questions", "approved"), art("research", "approved")]),
+                         "/loom:design", True)
+        self.assertClear(state(artifacts=[art("research-questions", "approved"), art("research", "approved"),
+                                          art("design", "approved")]), "/loom:plan", True)
+        self.assertClear(state("quick", [art("research", "approved")]), "/loom:plan", True)
+
+    def test_first_implementation_phase_after_the_plan(self):
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 0)), "/loom:implement", True)
+        self.assertClear(state("quick", [art("research", "approved"), art("plan", "approved")]),
+                         "/loom:implement", True)
+
+    def test_later_implementation_phases(self):
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 1)), "/loom:implement", False)
+        # Phase 1 in progress (resume flow): implementation started.
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 0, in_progress=1)),
+                         "/loom:implement", False)
+        s = state(artifacts=FULL_APPROVED, implementation=impl(3, 0))
+        s["implementation"]["phases"] = [phase(1, "done"), phase(2, "pending"), phase(3, "pending")]
+        self.assertClear(s, "/loom:implement", False)
+        # A plan change after the PR added a phase.
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 2), pr=open_pr()),
+                         "/loom:implement", False)
+
+    def test_oneshot_implement_never_clears(self):
+        for implementation in (impl(1, 0), impl(1, 0, in_progress=1)):
+            with self.subTest(implementation=implementation):
+                self.assertClear(state("oneshot", implementation=implementation), "/loom:implement", False)
+
+    def test_describe_pr_and_finish_task(self):
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 3)), "/loom:describe-pr", True)
+        self.assertClear(state("oneshot", implementation=impl(1, 1)), "/loom:describe-pr", True)
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 3), pr=open_pr()),
+                         "/loom:finish-task", False)
+        self.assertClear(state(artifacts=FULL_APPROVED, implementation=impl(3, 3), pr=open_pr(state="MERGED")),
+                         "/loom:finish-task", False)
+
+    def test_iterate_never_clears(self):
+        cases = [
+            (state(artifacts=[art("design", "in-review", 2)]), "/loom:iterate <answers>"),
+            (state(artifacts=[art("design", "in-review")]), "/loom:iterate approve"),
+            (state(artifacts=FULL_APPROVED, implementation=impl(3, 1, blocked={"phase": 2, "reason": "x"})),
+             "/loom:iterate <fix>"),
+            (state(artifacts=FULL_APPROVED, implementation=impl(3, 3), pr=open_pr(checks="failing")),
+             "/loom:iterate"),
+            (state(artifacts=FULL_APPROVED, implementation=impl(3, 3), pr=open_pr(behindMain=2)),
+             "/loom:iterate rebase"),
+            (state(mode=None), "/loom:iterate mode <oneshot|quick|full>"),
+        ]
+        for s, command in cases:
+            with self.subTest(command=command):
+                self.assertClear(s, command, False)
+
+    def test_start_task_backlog_routes_never_clear(self):
+        # The session clause decides /clear there (final-answer.md), not the state.
+        self.assertClear(state(branch="main", onMain=True, task=None), "/loom:start-task #<n>", False)
+        self.assertClear(state(branch="fix/7-typo", task=None), "/loom:start-task #7", False)
+
+    def test_setup_task(self):
+        self.assertClear(setup_state("full"), "/loom:setup", False)
+        self.assertClear(setup_state("oneshot", implementation=oneshot_impl("pending")), "/loom:setup", False)
+        # Onboarding: the kickoff is heavy and research is blind.
+        self.assertClear(setup_state("full", [art("research-questions", "approved")]), "/loom:research", True)
+        self.assertClear(setup_state("full", [art("research-questions", "approved"), art("research", "approved")]),
+                         "/loom:design", True)
+        self.assertClear(setup_state("full", FULL_APPROVED, implementation=impl(2, 0)), "/loom:implement", True)
+        self.assertClear(setup_state("oneshot", implementation=oneshot_impl("done")), "/loom:describe-pr", True)
+
+    def test_screens_task(self):
+        self.assertClear(screens_state(), "/loom:screens", False)
+        self.assertClear(state(branch="docs/57-loom-screens", task=None), "/loom:screens", False)
+        self.assertClear(screens_state(status="done"), "/loom:describe-pr", True)
+        self.assertClear(screens_state(status="done", pr=open_pr()), "/loom:finish-task", False)
+
+    def test_git_status_fallback_never_clears(self):
+        for s in (state(artifacts=FULL_APPROVED, implementation=impl(3, 3), workingTree=None),
+                  state(artifacts=FULL_APPROVED, implementation=impl(3, 3), workingTree=None, pr=open_pr())):
+            with self.subTest(pr=s["pr"]):
+                self.assertClear(s, "/loom:iterate <feedback>", False)
+
+    def test_next_clear_is_pure(self):
+        next_clear = loom_state().next_clear
+        self.assertTrue(next_clear(state(), "/loom:research"))
+        self.assertFalse(next_clear(state("quick"), "/loom:research"))
+        self.assertFalse(next_clear(state(mode=None), "/loom:research"))
+        self.assertFalse(next_clear(state(task=None), "/loom:implement"))
+        for command in ("/loom:backlog", "/loom:setup", "/loom:screens", "/loom:start-task #42",
+                        "/loom:research-questions", "/loom:finish-task", "/loom:iterate"):
+            with self.subTest(command=command):
+                self.assertFalse(next_clear(state(), command))
 
 
 if __name__ == "__main__":

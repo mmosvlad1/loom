@@ -316,7 +316,7 @@ Run the shared `implementation-loop.md` in Fix mode. `implement` runs the same l
    - Do not commit. Leave the change in the working tree.
    - Append `## Phase N — blocked` and `Reason: <one line>` to `log.md`.
    - Run `loom-state --json`. Stop with `Status: implementation phase N blocked: <reason>` and the `Next:` line computed from it (normally `/loom:iterate <fix>`).
-   - For a `settings:` reason, the `Next:` line is `Next: change .claude/settings.json yourself, then /clear, then /loom:iterate`.
+   - For a `settings:` reason, the `Next:` line is `Next: change .claude/settings.json yourself, then /loom:iterate`.
 
 ---
 
@@ -344,12 +344,12 @@ Run the shared `implementation-loop.md` in Fix mode. `implement` runs the same l
 3. Write the fix items: the blocked reason, the open blocking items in the last `log.md` entries of phase N, and the user's argument.
    - **Settings items** ("A fix of a settings file" in `implementation-loop.md`): the reason `settings: <the item>`, and every item that needs a change of `.claude/settings.json` or `.claude/settings.local.json`. They never go to the implementer. Read the file, and check each settings item yourself.
    - An item that the file now satisfies: drop it. The user's change of the file is part of phase N: stage it in step 6.
-   - An item that is still open: change nothing. Stop with `Result: implementation phase N stays blocked: settings: <the item>` and `Next: change .claude/settings.json yourself, then /clear, then /loom:iterate`.
+   - An item that is still open: change nothing. Stop with `Result: implementation phase N stays blocked: settings: <the item>` and `Next: change .claude/settings.json yourself, then /loom:iterate`.
    - If no fix item is left, launch no implementer in step 5. Run `checks.check` and `loom:implementation-reviewer` (fix mode, with the dropped settings items; in case (a) on the whole phase). Then run the fix loop only for its new `blocking` items.
 4. If a fix item needs a design decision or a change of the plan (an implementer open problem in the form Expected / Found / Why it matters), do not change code. Follow [Change an approved plan](#change-an-approved-plan). Phase N stays blocked. After `/loom:iterate approve`, `/loom:iterate` fixes it against the changed plan.
 5. Run [the fix loop](#the-fix-loop). In case (a) the reviewer reviews the whole implementation phase against the plan.
    - Case (a), before the fix loop: if the `### Changes` of `## Phase N:` have the heading `` #### `.claude/settings.json` ``, apply that change yourself, as "Settings change" in `implementation-loop.md` describes. The implementer never edits a settings file. Show the `diff`, ask one confirmation, and use the Edit tool (Write for a new file). If nothing is missing in the file, skip it.
-   - If the user or the permission system refuses that change, stop. Phase N stays blocked: `Result: implementation phase <N> stays blocked: .claude/settings.json is unchanged`, the `diff`, and `Next: apply the change to .claude/settings.json yourself, then /clear, then /loom:iterate`, plus `/loom:iterate <feedback>` to change the plan.
+   - If the user or the permission system refuses that change, stop. Phase N stays blocked: `Result: implementation phase <N> stays blocked: .claude/settings.json is unchanged`, the `diff`, and `Next: apply the change to .claude/settings.json yourself, then /loom:iterate`, plus `/loom:iterate <feedback>` to change the plan.
    - Case (a) with a clean working tree (the user stashed or discarded the phase work): the first `loom:implementer` run gets the plan path and phase N in normal phase mode, not `Fix`. Add the fix items as context ("an earlier run was blocked by: …"). Later attempts send only the reviewer's blocking items, in `Fix` mode.
 6. Commit:
    - Stage the files of phase N: the implementer's Files changed of every run, checked against `git status --porcelain`. If no implementer ran in this run (every fix item was a settings item that the file now satisfies), there is no `Files changed` list: stage the files of phase N that `git status --porcelain` lists (the preconditions checked them). Stage `.claude/settings.json` with them when it is changed in the working tree and the plan has a settings change for phase N, or a settings item of step 3 named it: also when an earlier run or the user applied the change. Use `git add -- <paths>`. Nothing else outside `<task dir>` may be left unstaged or untracked.
@@ -459,7 +459,7 @@ The PR is open. Fix failing checks and review comments, then update the PR.
 1. Group the fix items by the implementation phase whose code they touch. If unclear, use the last done implementation phase. In oneshot mode there is one group.
 2. For each group, run [the fix loop](#the-fix-loop), commit, and append the `log.md` entry, exactly as steps 4-6 of [Fix an implemented phase](#fix-an-implemented-phase).
 3. Run the shared `pr-update.md`: refresh the task summary (`docs(#<n>): update task summary`), update the body with `gh pr edit` after confirmation, then push after confirmation (`git push`, or `git push --force-with-lease` after a rebase in this run).
-4. Final message: `Artifact: <task dir>/log.md`, `Status: fixes pushed to PR #<number> (<hashes>)`, `Open questions: 0`, `Warning:` lines, and `Next:` from `loom-state` (normally `/clear, then /loom:finish-task`). When screens items remain (a screens task), add one line per screens item, and end with `Next: /clear, then /loom:screens <the items>` instead (this run committed: `final-answer.md`).
+4. Final message: `Artifact: <task dir>/log.md`, `Status: fixes pushed to PR #<number> (<hashes>)`, `Open questions: 0`, `Warning:` lines, and `Next:` from `loom-state` (normally `/loom:finish-task`). When screens items remain (a screens task), add one line per screens item, and end with `Next: /clear, then /loom:screens <the items>` instead (this run committed: `final-answer.md`).
 
 ---
 

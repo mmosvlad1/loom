@@ -23,11 +23,11 @@ Optional lines, in this order, between `Open questions` and `Next`:
 - **Artifact**: the path relative to the repository root, e.g. `.loom/tasks/42-auth-flow/03-design.md`. A skill that writes no artifact replaces the `Artifact` and `Status` lines with one `Result:` line (e.g. the PR URL, or the merged commit).
 - **Status**: the frontmatter `status` (`draft`, `in-review`, `approved`). For `implement`, the progress: `implementation phase 2 of 3 done (d4e5f6)` or `implementation phase 2 blocked: <reason>`.
 - **Open questions**: the number of `**Q<n>.` items under `## Open Questions`, as `loom-state` reports it. Add the round for design and plan: `3 (round 1 of ~3)`. Write `0` when none are open. Omit the line when the skill writes no artifact.
-- **Next**: compute it, do not remember it. Run `loom-state --json` (the plugin's `bin/` is on the Bash `PATH`) after your last write and read `next.command`:
+- **Next**: compute it, do not remember it. Run `loom-state --json` (the plugin's `bin/` is on the Bash `PATH`) after your last write and read `next.command` and `next.clear`:
   - `/loom:iterate …` (open round, approval, fix): write the command; it continues in this session.
-  - A phase command (`/loom:research-questions`, `/loom:research`, `/loom:design`, `/loom:plan`, `/loom:implement`), `/loom:describe-pr`, or `/loom:finish-task`: write `/clear, then <command>`, e.g. `/clear, then /loom:design`. A phase that the user invokes by its own command runs with the `model` and `effort` of its skill. Through `/loom:next` it does not.
-  - `/loom:start-task …`, `/loom:backlog`, `/loom:setup`, or `/loom:screens`: write the command as it is. Write `/clear, then` before it only when this session did real work (wrote an artifact, committed, created an issue, or merged).
-  - With manual verification steps, write `run the manual steps, then ` before the mapped command. The manual steps do not change the state. Normally it is `run the manual steps, then /clear, then /loom:implement`. After the last implementation phase it is `/clear, then /loom:describe-pr`, or `/clear, then /loom:finish-task` with an open PR.
+  - A phase command (`/loom:research-questions`, `/loom:research`, `/loom:design`, `/loom:plan`, `/loom:implement`), `/loom:describe-pr`, or `/loom:finish-task`: write `/clear, then <command>` when `next.clear` is `true`, e.g. `/clear, then /loom:design`. When it is `false`, write the command as it is, e.g. `/loom:finish-task`. `/clear` comes only before a phase that needs a fresh context: blind research in full mode, design, plan, the first implementation phase after a plan, and describe-pr. Light steps continue in the same session. A phase that the user invokes by its own command runs with the `model` and `effort` of its skill. Through `/loom:next` it does not.
+  - `/loom:start-task …`, `/loom:backlog`, `/loom:setup`, or `/loom:screens`: write the command as it is. Write `/clear, then` before it only when this session did real work (wrote an artifact, committed, or merged). Only the session knows that, so `next.clear` does not decide it.
+  - With manual verification steps, write `run the manual steps, then ` before the mapped command. The manual steps do not change the state. Normally it is `run the manual steps, then /loom:implement`. After the last implementation phase it is `run the manual steps, then /clear, then /loom:describe-pr`, or `run the manual steps, then /loom:finish-task` with an open PR.
   - Write `/loom:next` only where the skill's own text names it. There a step of the user comes first and changes the state, so the next command is not known yet:
     - a git error to fix (`workingTree` is `null`);
     - changes that the user commits or stashes;
@@ -70,5 +70,13 @@ Open questions: 0
 Manual verification:
 - Run `make dev`, open http://localhost:8000/login, and sign in with the seed user.
 - Check that the session cookie has the `HttpOnly` flag.
-Next: run the manual steps, then /clear, then /loom:implement
+Next: run the manual steps, then /loom:implement
+```
+
+Task started (full mode):
+
+```text
+Artifact: .loom/tasks/42-auth-flow/00-ticket.md
+Status: full mode, branch feat/42-auth-flow
+Next: /loom:research-questions
 ```

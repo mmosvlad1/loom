@@ -291,6 +291,7 @@ class TaskLookupTest(RepoTestCase):
         self.assertEqual(s["task"]["mode"], "quick")
         self.assertFalse(s["task"]["archived"])
         self.assertEqual(s["next"]["command"], "/loom:research")
+        self.assertIs(s["next"]["clear"], False)  # quick: research reads the ticket, no fresh session needed
 
     def test_number_prefix_is_exact(self):
         self.ticket(self.task_dir("420-other"), mode="full")
@@ -298,6 +299,7 @@ class TaskLookupTest(RepoTestCase):
         s = self.state()
         self.assertIsNone(s["task"])
         self.assertEqual(s["next"]["command"], "/loom:start-task #42")
+        self.assertEqual(set(s["next"]), {"command", "reason", "clear"})
 
     def test_archived(self):
         self.ticket(self.task_dir("_archive/42-auth-flow"), mode="full")
@@ -1784,7 +1786,8 @@ class TicketModeTest(RepoTestCase):
                 self.assertEqual(s["task"]["mode"], "fast")
                 self.assertTrue(any("no valid mode" in w for w in s["warnings"]), s["warnings"])
                 self.assertEqual(s["next"], {"command": "/loom:iterate mode <oneshot|quick|full>",
-                                             "reason": "00-ticket.md has no valid mode; set it with a mode change"})
+                                             "reason": "00-ticket.md has no valid mode; set it with a mode change",
+                                             "clear": False})
 
 
 class PlanParseErrorTest(RepoTestCase):
@@ -1824,7 +1827,8 @@ class TicketPrWithoutPrStateTest(RepoTestCase):
         git(self.repo, "switch", "-q", "-c", "feat/42-x")
         s = self.state()
         self.assertEqual(s["next"], {"command": "/loom:implement", "reason":
-                                     "PR #57 exists (its state was not read) and 1 of 2 implementation phases are done"})
+                                     "PR #57 exists (its state was not read) and 1 of 2 implementation phases are done",
+                                     "clear": False})
         self.artifact(d, "04-plan.md", "plan", "approved", "## Phase Overview\n- [x] 1. A\n- [x] 2. B\n")
         self.assertEqual(self.state()["next"]["command"], "/loom:finish-task")
 
@@ -1858,7 +1862,8 @@ class RebaseInProgressTest(RepoTestCase):
         self.assertFalse(s["onMain"])
         self.assertEqual(s["task"]["number"], 42)
         self.assertEqual(s["next"], {"command": "/loom:iterate rebase", "reason":
-                                     "a rebase of feat/42-x is in progress and has to be continued or aborted"})
+                                     "a rebase of feat/42-x is in progress and has to be continued or aborted",
+                                     "clear": False})
         self.assertIn("a rebase of feat/42-x is in progress (HEAD is detached); continue it with "
                       "`git rebase --continue` or abort it with `git rebase --abort`", s["warnings"])
         context = ls.event_context(cwd)

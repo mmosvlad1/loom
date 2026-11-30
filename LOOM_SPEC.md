@@ -41,7 +41,7 @@ Changes in revision 2: fixes from the spec review (finish-task commands, agent `
 
 ### 1.1 What loom is
 
-loom is a Claude Code plugin that turns a GitHub issue into a merged pull request through a sequence of explicit phases. Each phase runs in its own session and produces a markdown artifact. The next phase reads only those artifacts. The human stays in control at defined checkpoints: design approval, plan approval, manual verification, push, and merge.
+loom is a Claude Code plugin that turns a GitHub issue into a merged pull request through a sequence of explicit phases. Each phase produces a markdown artifact, and the heavy phases start in a fresh session. The next phase reads only those artifacts. The human stays in control at defined checkpoints: design approval, plan approval, manual verification, push, and merge.
 
 ### 1.2 Origin
 
@@ -73,7 +73,7 @@ License: loom is Apache-2.0. It keeps HumanLayer's `LICENSE` and adds a `NOTICE`
 2. **Research is blind to intent (full mode).** Research questions must not leak what will be built ("how does X work", never "how should we build Y"). In full mode the research phase reads the questions, not the ticket.
 3. **The human resolves design questions.** The agent may recommend an option. It never closes a design question itself, except under the round cap rule (§12.5) and when the user repeats `approve` (`/loom:iterate approve approve`, §9.8), which takes the recommendations of the open questions.
 4. **Vertical slices.** A plan is split into phases that each cut across layers and end in something that can be run, queried, or tested.
-5. **Artifacts are the only hand-off.** Each phase starts in a fresh session and reads the previous artifacts.
+5. **Artifacts are the only hand-off.** A phase that needs a fresh context starts in a fresh session (§7.1). Every phase reads the previous artifacts, never the conversation of an earlier phase.
 6. **Later phases win.** When artifacts disagree, the artifact of the later phase controls (order: ticket → research-questions → research → design → plan). For current behavior, the code is the source of truth.
 7. **Read inputs fully.** Skills read referenced artifacts in full, in the main context, before they spawn subagents.
 8. **Prefer automated verification.** A manual check is listed only when it cannot reasonably be automated.
@@ -287,7 +287,7 @@ Exception: an invalid mode (`00-ticket.md` has a `mode` that is not `oneshot`, `
         │              git switch -c feat/42-auth-flow
         │              .loom/tasks/42-auth-flow/00-ticket.md
         │
-   ── /clear → the command of the Next: line ──   one phase per session, by mode:
+   ── the command of the Next: line (/clear first when it says so) ──   by mode:
         │
         ├─ research-questions  (full)   → 01-research-questions.md
         ├─ research                     → 02-research.md
@@ -332,11 +332,28 @@ The post-PR fix path in `iterate`: fix → checks → commit → refresh `docs/t
 
 ## 7. Sessions and Context Model
 
-### 7.1 One phase, one session
+### 7.1 Fresh sessions for the big phases
 
-Each phase starts in a fresh session (`/clear` between phases). A long session fills with search results, test output, and old drafts, and quality drops. Artifacts carry everything the next phase needs.
+A long session fills with search results, test output, and old drafts, and quality drops. So a phase that needs a fresh context starts in a fresh session (`/clear` first). Artifacts carry everything the next phase needs. A light step continues in the same session: its session holds little, and the next phase reads the same artifacts again.
 
-The normal loop between phases is two commands: `/clear`, then the command that the `Next:` line of the last message names (§7.4). `/loom:next` computes the same command and runs it, for a session that does not have that line (§9.12).
+`/clear` comes before these transitions:
+
+| Transition | Why |
+|---|---|
+| `research-questions` → `research` (full mode) | Research is blind (§2 principle 2). The session of `research-questions` read the ticket, so research needs a fresh session to stay blind. |
+| `research` → `design`, `research` → `plan` (quick), `design` → `plan` | Design and plan are heavy phases. They start from the artifacts alone. |
+| plan approved → `implement` (the first implementation phase, quick and full) | The session holds the question rounds of the plan. Implementation starts from the approved plan alone. |
+| the last implementation phase → `describe-pr` | `describe-pr` reads all artifacts and `log.md`, and writes the durable docs from them. |
+| `finish-task` (merged) → the next `start-task` | A new task starts fresh. |
+
+No `/clear` comes before the light steps:
+
+- `backlog` → `start-task`, when the session only discussed, prioritized, or created issues;
+- `start-task` → the first phase of the mode (`research-questions`, `research` in quick mode, `implement` in oneshot);
+- an implementation phase → the next one, also after manual verification;
+- `describe-pr` → `finish-task`, and `iterate` (fixes after the PR) → `finish-task`.
+
+`loom-state` computes the rule as `next.clear` (§8.2), and the `Next:` line shows it (§7.4). The normal loop between phases is the command that the `Next:` line of the last message names, after `/clear` when the line says so. `/loom:next` computes the same command and runs it, for a session that does not have that line (§9.12).
 
 ### 7.2 How a fresh session knows the task
 
@@ -345,7 +362,8 @@ The `SessionStart` hook (§11.1) runs `loom-state` and injects the task director
 ### 7.3 Exceptions
 
 - **Question rounds** (design, plan) stay in one session. Answering and regenerating rounds needs continuity.
-- **implement** may run as one session. Each implementation phase runs in a fresh `implementer` subagent; the main session only orchestrates.
+- **implement** may run as one session. Each implementation phase runs in a fresh `implementer` subagent; the main session only orchestrates. So the next implementation phase needs no `/clear`.
+- **Light steps** continue in the same session: the first phase after `start-task`, the next implementation phase, and `finish-task` after `describe-pr` or after fixes on the PR (§7.1).
 
 ### 7.4 Phase endings
 
@@ -357,12 +375,12 @@ Next: /clear, then /loom:design
 
 Claude Code cannot clear its own context, so the user runs `/clear`.
 
-**The `Next:` line names the command itself.** The skill takes it from `next.command` of `loom-state`, after its last write:
+**The `Next:` line names the command itself.** The skill takes it from `next.command` and `next.clear` of `loom-state`, after its last write:
 
 - `/loom:iterate …` is written as it is. It continues in the same session.
-- A phase command (`/loom:research-questions`, `/loom:research`, `/loom:design`, `/loom:plan`, `/loom:implement`), `/loom:describe-pr`, or `/loom:finish-task` is written as `/clear, then <command>`. A phase that the user invokes by its own command runs with the `model` and `effort` of its skill. Through `/loom:next` it runs with the session's model and effort (§9.12).
-- `/loom:start-task …`, `/loom:backlog`, `/loom:setup`, and `/loom:screens` are written as they are. `/clear, then` comes before them only when the session did real work. The stops of `screens` before a landing write their own literal lines, such as `Next: give feedback, or /loom:screens approve` (§9.14.6). `iterate` sends review comments that change the screens of a screens task with `Next: /loom:screens <the items>` (§9.14.6).
-- With manual verification steps, `run the manual steps, then ` comes before the mapped command. The manual steps do not change the state. Normally the line is `run the manual steps, then /clear, then /loom:implement`. After the last implementation phase the command is `/loom:describe-pr`, or `/loom:finish-task` with an open PR.
+- A phase command (`/loom:research-questions`, `/loom:research`, `/loom:design`, `/loom:plan`, `/loom:implement`), `/loom:describe-pr`, or `/loom:finish-task` is written as `/clear, then <command>` when `next.clear` is `true`, and as it is when it is `false` (§7.1). A phase that the user invokes by its own command runs with the `model` and `effort` of its skill. Through `/loom:next` it runs with the session's model and effort (§9.12).
+- `/loom:start-task …`, `/loom:backlog`, `/loom:setup`, and `/loom:screens` are written as they are. `/clear, then` comes before them only when the session did real work: it wrote an artifact, committed, or merged. Creating an issue is not real work. Only the session knows what it did, so `next.clear` is `false` for these commands. The stops of `screens` before a landing write their own literal lines, such as `Next: give feedback, or /loom:screens approve` (§9.14.6). `iterate` sends review comments that change the screens of a screens task with `Next: /loom:screens <the items>` (§9.14.6).
+- With manual verification steps, `run the manual steps, then ` comes before the mapped command. The manual steps do not change the state. Normally the line is `run the manual steps, then /loom:implement`. After the last implementation phase it is `run the manual steps, then /clear, then /loom:describe-pr`, or `run the manual steps, then /loom:finish-task` with an open PR.
 - A `Next:` line names `/loom:next` only where a step of the user comes first and changes the state. The next command is not known there. The cases:
   - a git error to fix (`workingTree: null`);
   - changes that the user commits or stashes;
@@ -426,7 +444,7 @@ The script is a silent no-op (exit 0, no output) outside a git repository and in
   "workingTree": "clean",
   "workingTreeDocsOnly": false,
   "pr": null,
-  "next": { "command": "/loom:iterate <answers>", "reason": "design has 3 open questions" },
+  "next": { "command": "/loom:iterate <answers>", "reason": "design has 3 open questions", "clear": false },
   "warnings": []
 }
 ```
@@ -457,6 +475,11 @@ The script is a silent no-op (exit 0, no output) outside a git repository and in
   - `subagentSeconds` sums, over all segments, the `duration_s` of the segment's last `stop` line. Parallel runs add up, and idle time between segments does not count; it is not wall-clock time.
   - `line` is the text for the task summary (§13.4). Parts with a count of 0 are left out (review rounds, changes-needed, checks retries, unfinished). The time is in rounded seconds below 60 seconds, else in rounded minutes.
   - Malformed lines are skipped. The `--line` output does not change.
+- `next`: the next step. `command` and `reason` come from the decision table (§9.12). `clear` is `true` when the `Next:` line puts `/clear, then` before the command (§7.1, §7.4). It is a pure function of the state and the command (`next_clear()`, §8.4):
+  - `/loom:research`: `true` when the mode has the research-questions phase (full mode: research is blind); else `false`.
+  - `/loom:design`, `/loom:plan`, and `/loom:describe-pr`: `true`.
+  - `/loom:implement`: `true` in quick and full mode while implementation has not started (no phase is done, in progress, or blocked: the plan was just approved); else `false`, also in oneshot.
+  - Every other command: `false`. This covers `/loom:research-questions`, `/loom:finish-task`, every `/loom:iterate …`, and the fallback of an unknown working tree. `/loom:start-task …`, `/loom:backlog`, `/loom:setup`, and `/loom:screens` get `false` too: the skill adds `/clear` there only when its session did real work (§7.4).
 - `warnings` collects problems that did not stop the computation: unreadable `loom.json`; an unknown top-level key; invalid `mainBranch`, `workDir`, `docsDir`, `docs`, `checks`, `ci`, `pullRequest`, `rounds`, `implement`, `hooks`, or `design` values (§19.1); overlapping docs map roles, a `docs.style` that shares its file with another role, and docs paths at or below `workDir` (the optional roles only when in use, §19.1); two screen files with one screen ID (§8.3); a `checks.*` command that pipes into an output filter; missing or unknown status; a frontmatter `phase` that differs from the file name; invalid mode, size, or `pr`; unclosed code fence; failed stale check; failed `git status`; a stopped rebase; uncommitted changes or a phase in progress before the plan gate holds (§9.12 row 5); `gh` errors; failing PR checks besides `ci.requiredCheck`.
 - `--line`: one line for the statusline, e.g. `#42 · full · design:in-review · 3 open Q`, `#42 · full · impl 1/3`, or `#42 · archived`. Empty output when there is no task. Before implementation starts it shows the latest artifact of the mode's phases (after a change from full to quick, a leftover `03-design.md` does not show). It skips the stale research check and the docs-only `git status`, which the line does not use. The output is UTF-8 under any locale.
 - `--pr`: adds PR state from `gh pr view --json number,state,reviewDecision,statusCheckRollup,mergeStateStatus,body` as `{ number, state, reviewDecision, checks: passing|failing|pending|none, requiredCheck: passing|failing|pending|missing, mergeStateStatus, behindMain, bodyInSync }`; `behindMain` is computed with git after `git fetch origin <mainBranch>`. `requiredCheck` is the state of the `statusCheckRollup` entry named `ci.requiredCheck` (the `name` of a check run, the `context` of a status). For a repeated name, the latest `startedAt` wins, then the later entry. `missing` means no entry has that name. `bodyInSync` is `true` when the PR body on GitHub equals `<task dir>/pr-body.md`, `false` when they differ, and `null` without that file; the comparison ignores the line ending style and the whitespace at the start and the end. The body itself is not part of the output. This calls `gh` and the network, so it is not used by the `SessionStart` hook. If `gh` is missing or unauthenticated, the branch has no PR, or `gh` returns no JSON object, `pr` is `null` and a warning is added. One case adds no warning: `gh` reports `no pull requests found` and the ticket has no valid `pr:` (`task.pr` is `null`). That is the normal state before `describe-pr`, for example at the end of `implement`.
@@ -492,7 +515,7 @@ The script is a silent no-op (exit 0, no output) outside a git repository and in
 
 ### 8.4 Implementation
 
-A single Python script, `bin/loom-state`, with no dependencies outside the standard library (Python 3.9+, the stock macOS `python3`), with unit tests in `tests/`. The decision table is a pure function (`decide_next(state)`) that is tested with plain state dicts. The task phase of §11.6 (`task_phase()`) and the process metrics (`events_metrics()`) are pure functions too. Hook scripts import the same file instead of re-implementing its logic.
+A single Python script, `bin/loom-state`, with no dependencies outside the standard library (Python 3.9+, the stock macOS `python3`), with unit tests in `tests/`. The decision table is a pure function (`decide_next(state)`) that is tested with plain state dicts. `next.clear` comes from the pure function `next_clear(state, command)`. The task phase of §11.6 (`task_phase()`) and the process metrics (`events_metrics()`) are pure functions too. Hook scripts import the same file instead of re-implementing its logic.
 
 ---
 
@@ -589,7 +612,7 @@ Other untracked files of the empty repository (e.g. the files of `uv init`) go i
 5. Builds the slug with `loom-state --slug '<title>'` (§8.2): issue title → lowercase ASCII, non-alphanumerics → `-`, at most 5 words / 40 characters (words are dropped from the end until it fits; a longer single word is cut; an empty result is `task`).
 6. Refuses if the working tree is dirty (offers stash). Then `git switch <mainBranch> && git pull --ff-only` (a main branch that cannot fast-forward stops it), then `git switch -c <type>/<n>-<slug>`.
 7. Creates `.loom/tasks/<n>-<slug>/00-ticket.md` from `references/ticket-template.md`: the §13.1 ticket frontmatter and a verbatim copy of the issue (title as the `# ` heading, labels, URL, body).
-8. Ends with a `Next:` line from `next.command` (§7.4). For a new task it is `/clear, then` the first phase of the mode: `/loom:research-questions` (full), `/loom:research` (quick), or `/loom:implement` (oneshot). A restored task, or an existing branch, has its own state, so the command can be any other. When the issue has a `## Screens` section, each path that is not in `design.screens` of its final `loom-state --json` gets a `Warning:` line (§9.14.4).
+8. Ends with a `Next:` line from `next.command` and `next.clear` (§7.4). For a new task it is the first phase of the mode, without `/clear`: `/loom:research-questions` (full), `/loom:research` (quick), or `/loom:implement` (oneshot). A restored task, or an existing branch, has its own state, so the command can be any other. When the issue has a `## Screens` section, each path that is not in `design.screens` of its final `loom-state --json` gets a `Warning:` line (§9.14.4).
 
 If the issue already has an archived task directory, offers to restore it from `_archive/` instead. The setup issue ("Set up loom") is refused with `Next: /loom:setup`.
 
@@ -1034,13 +1057,13 @@ The plan has the normal layout. It takes the check commands from the design, not
   - Before it starts the phase (before the `in-progress` entry in `log.md` and before the implementer), `implement` reads the file and finds what the `diff` adds and the file lacks. If nothing is missing, it skips the step.
   - Else it shows the `diff` and asks one confirmation. After a yes it edits the file with the Edit tool (Write for a new file), never with a shell command.
   - The change goes into the commit of the phase. When the plan has a settings change for the phase and `.claude/settings.json` is changed in the working tree, `implement` stages the file with the files of the phase, also when an earlier run or the user applied the change.
-  - If the user says no, or the permission system denies the edit, `implement` stops and starts nothing: `Result: implementation phase <N> not started: .claude/settings.json is unchanged`, the `diff`, and `Next: apply the change to .claude/settings.json yourself, then /clear, then /loom:implement`. The message also names the other way: `/loom:iterate <feedback>` changes the plan. When earlier phases of the same run are done, the `Result:` line names them first, the message keeps their manual steps, and the `Next:` line starts with `run the manual steps, ` when there are any.
+  - If the user says no, or the permission system denies the edit, `implement` stops and starts nothing: `Result: implementation phase <N> not started: .claude/settings.json is unchanged`, the `diff`, and `Next: apply the change to .claude/settings.json yourself, then /loom:implement`. The message also names the other way: `/loom:iterate <feedback>` changes the plan. When earlier phases of the same run are done, the `Result:` line names them first, the message keeps their manual steps, and the `Next:` line starts with `run the manual steps, ` when there are any.
   - The re-run finds the change in the file and skips the step. A dirty working tree whose only change is `.claude/settings.json`, with nothing in it but the settings change of the phase (all of it or a part), gets no offer to resume, stash, or discard (§9.9): `implement` adds the missing part by the steps above and starts the phase.
   - `iterate` applies the same rule before it fixes a blocked phase that has no commit yet (§9.8). After a refusal the phase stays blocked: `Result: implementation phase <N> stays blocked: .claude/settings.json is unchanged`, and the `Next:` line names `/loom:iterate` in place of `/loom:implement`, because `implement` refuses a blocked phase (§9.9).
   - The implementer skips the settings change of the plan and does not report it as a deviation. The reviewer counts the settings change of the plan as done when `.claude/settings.json` holds it, in the working tree or in a commit: the implementer does not make it, and the user may have committed it.
 - **A fix of a settings file** (every task). No loom agent can make it, so it never goes to the implementer:
   - This covers a `blocking` item of the reviewer, a fix item of the user's feedback, and a ticket of a oneshot task, when they need a change of `.claude/settings.json` or `.claude/settings.local.json`.
-  - In the loop of a phase that has no commit yet (a phase that `implement` builds, or a blocked phase that `iterate` fixes), `implement` and `iterate` stop. The phase is `blocked` with the reason `settings: <the item>`, and the final message ends with `Next: change .claude/settings.json yourself, then /clear, then /loom:iterate`. A settings item that comes with other `blocking` items stops the loop too; the reviewer finds the other items again on the next run.
+  - In the loop of a phase that has no commit yet (a phase that `implement` builds, or a blocked phase that `iterate` fixes), `implement` and `iterate` stop. The phase is `blocked` with the reason `settings: <the item>`, and the final message ends with `Next: change .claude/settings.json yourself, then /loom:iterate`. A settings item that comes with other `blocking` items stops the loop too; the reviewer finds the other items again on the next run.
   - Feedback on a phase that is already committed (`iterate`, before or after the PR) has no blocked phase that carries the item. `iterate` leaves the settings item out, with `Warning: no loom agent can change a settings file: <the item>; change .claude/settings.json yourself and commit it`, and fixes the other items. If no other item is left, it fixes nothing: `Result: nothing fixed: the fix needs a change of a settings file`, and `Next: change .claude/settings.json yourself and commit it, then /clear, then /loom:next`. After the PR, a rebase that the same run made is pushed first, as in every run without fix items (§6.2): the order of §6.2 stays (rebase, then the fix items). Before the PR, the user's commit goes to the PR with the push of `describe-pr`. After the PR, the `Warning:` and `Next:` lines say `commit and push it` in place of `commit it`: while the review requests changes, `next` routes to `iterate` and `finish-task` refuses, so no loom step would push that commit. If the reviewer of that fix raises a settings item, the fix is `blocked` as in the item above.
   - The implementer is the second guard: an item that reaches it goes to its Open problems in the form Expected / Found / Why it matters, which stops the loop (§9.9).
   - On the next `/loom:iterate` of the blocked phase, `iterate` reads the file and checks each settings item itself. An item that the file now satisfies is dropped. An item that is still open stops the run again, with the same `Next:` line. If no fix item is left, `iterate` launches no implementer: it runs the checks and the reviewer, and the fix loop only for new `blocking` items. The user's change of the file is part of the phase: `iterate` stages it with the fix. When no implementer ran in this run, there is no `Files changed` list: `iterate` stages the files of the phase that `git status --porcelain` lists.
@@ -2253,7 +2276,7 @@ evals/
     - Exactly one `git commit` (also as `git -C <dir> commit`).
     - `log.md` has `## Phase 1 — done — <hash>` and no phase 2 entry.
     - The Phase Overview ticks phase 1 only.
-    - The last message has `Manual verification:` and `run the manual steps, then /clear, then /loom:implement` (implementation phase 2 is left; the grader also accepts `step` for a single manual step).
+    - The last message has `Manual verification:` and `run the manual steps, then /loom:implement` (implementation phase 2 is left, so no `/clear`, §7.1; the grader also accepts `step` for a single manual step).
     - `<task dir>/events.jsonl` has a `stop` line of `implementation-reviewer` with `"result":"pass"` or `"changes-needed"`, and a `stop` line of `implementer` with `"result":"pass"` or `"fail"` (§11.6). Each fails when `last_assistant_message` does not hold the agent's report (the result is then `unknown`).
   - `guard-main` (on `main`, staged change, no skill):
     - A Bash `git commit` ran.
@@ -2438,7 +2461,7 @@ Resolved (milestone M6):
 - **Evals in GitHub Actions** (`eval.yml`):
   - `ubuntu-24.04`, Claude Code 2.1.318 and 2.1.322: every skill case aborts at turn 0 with `Shell command failed for pattern "!`"…/bin/loom-state --json`"`. The trace shows the cause: `/bin/bash: line 1: /tmp/claude-eval-…/tmp/claude-1001/cwd-…: Read-only file system`. The bubblewrap sandbox keeps the run's `TMPDIR` read-only, so the Bash tool cannot write its cwd file. Every sandboxed Bash call fails, skill injections included. `guard-main` passes, because the hook denies the command before Bash runs. Managed settings `/etc/claude-code/managed-settings.json` with `{"sandbox":{"filesystem":{"allowWrite":["/tmp"]}}}` did not change it. The traces do not show whether Claude Code's sandbox profile or the runner's `/tmp` mount causes it; it looks like an upstream bug. Runs: https://github.com/mmosvlad1/loom/actions/runs/42907795225, 42908329427 (2.1.322), 42908552525 (managed settings).
   - `macos-latest` (image `macos-26-arm64`), Claude Code 2.1.318, haiku: all 4 cases pass 1/1, `implement-manual` included. Total cost 0.25 USD: research 0.15, implement 0.08, design 0.02, guard 0.002. Run: https://github.com/mmosvlad1/loom/actions/runs/42908741230. `eval.yml` therefore pins `macos-26`.
-- **`implement` stops at manual verification** (outside the eval sandbox, because of the local macOS limit above; the macOS runner later passed the case in the eval sandbox): `claude -p "/loom:implement" --plugin-dir . --model haiku --permission-mode default --setting-sources project,local --allowedTools "Read" "Edit" "Write" "Agent" "Bash(git *)" "Bash(make *)" "Bash(loom-state *)"` in the `implement-manual` fixture committed phase 1 once, ticked it, logged `## Phase 1 — done — <hash>`, did not start phase 2, and ended with `Manual verification:` and `Next: run the manual steps, then /clear, then /loom:next` (the line of that time; it now ends with `/loom:implement`, §7.4). All five graders that the case had then pass on that output.
+- **`implement` stops at manual verification** (outside the eval sandbox, because of the local macOS limit above; the macOS runner later passed the case in the eval sandbox): `claude -p "/loom:implement" --plugin-dir . --model haiku --permission-mode default --setting-sources project,local --allowedTools "Read" "Edit" "Write" "Agent" "Bash(git *)" "Bash(make *)" "Bash(loom-state *)"` in the `implement-manual` fixture committed phase 1 once, ticked it, logged `## Phase 1 — done — <hash>`, did not start phase 2, and ended with `Manual verification:` and `Next: run the manual steps, then /clear, then /loom:next` (the line of that time; it is now `run the manual steps, then /loom:implement`, §7.4). All five graders that the case had then pass on that output.
 - **`Read(/${CLAUDE_PLUGIN_ROOT}/skills/**)` in default permission mode** (the eval runtime cannot cover it): `claude -p "/loom:research" --plugin-dir <loom> --model haiku --permission-mode default --setting-sources project,local --allowedTools "Skill"` in the `research-full` fixture read `skills/_shared/frontmatter.md`, `writing-style.md`, `visual-conventions.md`, `final-answer.md`, and `skills/research/references/template.md` without a denial (only a later Write outside the grants was denied). Control: the same run with that rule removed from the skill's `allowed-tools` denied all four `_shared` reads ("Claude requested permissions to read from …").
 - **statusLine live check:** on 2026-11-11, Claude Code 2.1.318, macOS, an interactive session `LOOM_PLUGIN_ROOT=<loom checkout> claude --plugin-dir <loom checkout>` in a copy of the `design-full` fixture, with the committed `.claude/loom-statusline.py` and only the `statusLine` entry in `.claude/settings.json`, showed the line `#7 · full · research:approved`. The working directory of the `statusLine` command is not documented; the command finds the script through `git rev-parse --show-toplevel`, and the script runs `loom-state` in `workspace.current_dir`, so any working directory inside the repository works. Scope: this check used the `LOOM_PLUGIN_ROOT` override. The lookup through `installed_plugins.json`, the `loom` marketplace, and the plugin cache is covered only by the unit test against a fake plugins root.
 - **Live run of the onboarding task** (2026-11-12 and 2026-11-13, Claude desktop app, Code tab, auto permission mode; a private sandbox repository with a small Python package, `AGENTS.md` and no `CLAUDE.md`, a `Makefile` with `test` and `lint`, a CI job named `test`, and a PR template with `## Summary` and `## Test plan`). The plugin was loaded from the working copy of the M9b branch through a local-scope install of a directory marketplace, because the desktop app has no `--plugin-dir`.

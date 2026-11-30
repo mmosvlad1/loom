@@ -502,7 +502,7 @@ Result: screens landed on <branch> (<commit short hash>): <screen IDs>; style gu
 Next: /clear, then /loom:describe-pr
 ```
 
-- `Next:` comes from `loom-state` after the last write, mapped as `final-answer.md` describes: `/clear, then /loom:describe-pr` after the first landing, or `/clear, then /loom:finish-task` with an open PR.
+- `Next:` comes from `loom-state` after the last write, mapped as `final-answer.md` describes: `/clear, then /loom:describe-pr` after the first landing, or `/loom:finish-task` with an open PR.
 - A landing without a commit names the hash of the `done` entry and `no file change`.
 
 **The state** (phase 1 done, no argument): `Result: screens task #<n>: phase 1 done (<hash>); PR <#number and state, or not open>`, and `Next:` from `next.command`, mapped as `final-answer.md` describes.
