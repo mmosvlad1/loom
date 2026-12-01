@@ -1433,6 +1433,7 @@ class ImplementTest(unittest.TestCase):
         body = self.body()
         final = body.split("## 6. Final message", 1)[1]
         self.assertIn("`/clear, then /loom:describe-pr`", final)
+        self.assertIn("or `/loom:finish-task` with an open PR", final)
         self.assertIn("Run `loom-state --json` after your last write", final)
 
 
@@ -3481,9 +3482,9 @@ class OnboardingPlanTest(unittest.TestCase):
 
 
 SETTINGS_RESULT = "Result: implementation phase <N> not started: .claude/settings.json is unchanged"
-SETTINGS_NEXT = "Next: apply the change to .claude/settings.json yourself, then /clear, then /loom:implement"
+SETTINGS_NEXT = "Next: apply the change to .claude/settings.json yourself, then /loom:implement"
 SETTINGS_STAYS = "Result: implementation phase <N> stays blocked: .claude/settings.json is unchanged"
-SETTINGS_FIX_NEXT = "Next: change .claude/settings.json yourself, then /clear, then /loom:iterate"
+SETTINGS_FIX_NEXT = "Next: change .claude/settings.json yourself, then /loom:iterate"
 SETTINGS_WARNING = ("Warning: no loom agent can change a settings file: <the item>; change .claude/settings.json "
                     "yourself and commit it")
 SETTINGS_NO_CHANGE = "Result: nothing fixed: the fix needs a change of a settings file"
@@ -3492,7 +3493,7 @@ SETTINGS_COMMITTED_NEXT = "Next: change .claude/settings.json yourself and commi
 SETTINGS_WARNING_PR = SETTINGS_WARNING.replace("yourself and commit it", "yourself, commit and push it")
 SETTINGS_COMMITTED_NEXT_PR = SETTINGS_COMMITTED_NEXT.replace("yourself and commit it", "yourself, commit and push it")
 SETTINGS_MANUAL_NEXT = ("Next: run the manual steps, apply the change to .claude/settings.json yourself, then "
-                        "/clear, then /loom:implement")
+                        "/loom:implement")
 
 
 class SettingsChangeTest(unittest.TestCase):
@@ -3888,11 +3889,20 @@ class NextLineTest(unittest.TestCase):
 
     def test_final_answer_maps_phase_commands(self):
         text = shared("final-answer.md")
-        for needle in ("`/clear, then <command>`, e.g. `/clear, then /loom:design`",
+        for needle in ("read `next.command` and `next.clear`",
+                       "write `/clear, then <command>` when `next.clear` is `true`, e.g. `/clear, then /loom:design`.",
+                       "When it is `false`, write the command as it is, e.g. `/loom:finish-task`.",
+                       "`/clear` comes only before a phase that needs a fresh context: blind research in full mode, "
+                       "design, plan, the first implementation phase after a plan, and describe-pr.",
+                       "Light steps continue in the same session.",
                        "A phase that the user invokes by its own command runs with the `model` and `effort` of its skill.",
+                       "Write `/clear, then` before it only when this session did real work "
+                       "(wrote an artifact, committed, or merged).",
+                       "Only the session knows that, so `next.clear` does not decide it.",
                        "write `run the manual steps, then ` before the mapped command",
-                       "Normally it is `run the manual steps, then /clear, then /loom:implement`.",
-                       "or `/clear, then /loom:finish-task` with an open PR",
+                       "Normally it is `run the manual steps, then /loom:implement`.",
+                       "After the last implementation phase it is `run the manual steps, then /clear, then "
+                       "/loom:describe-pr`, or `run the manual steps, then /loom:finish-task` with an open PR.",
                        "Write `/loom:next` only where the skill's own text names it.",
                        "There a step of the user comes first and changes the state",
                        "    - a git error to fix (`workingTree` is `null`);\n"
@@ -3900,10 +3910,15 @@ class NextLineTest(unittest.TestCase):
                        "    - a settings file that the user changes and commits;\n"
                        "    - a PR state that the skill did not read.",
                        "Next: /clear, then /loom:design\n",
-                       "Next: run the manual steps, then /clear, then /loom:implement\n"):
+                       "Next: run the manual steps, then /loom:implement\n",
+                       "Next: /loom:research-questions\n"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
         self.assertNotIn("Any other command", text)
+        # backlog -> start-task is a light step now: creating an issue is not real work.
+        self.assertNotIn("created an issue", text)
+        self.assertNotIn("/clear, then /loom:implement", text)
+        self.assertNotIn("/clear, then /loom:finish-task", text)
 
     def test_final_answer_warnings_rule(self):
         line = next(l for l in shared("final-answer.md").splitlines() if l.startswith("- `Warning:`"))
@@ -3943,9 +3958,9 @@ class NextLineTest(unittest.TestCase):
     def test_start_task_names_the_first_phase_of_the_mode(self):
         final = split_frontmatter(skill_md("start-task"))[1].split("## 9. Final message", 1)[1]
         self.assertIn("Next: <next.command, mapped as final-answer.md describes>\n", final)
-        self.assertIn("For a new task it is the first phase of the mode: `/clear, then /loom:research-questions` "
-                      "(full), `/clear, then /loom:research` (quick), or `/clear, then /loom:implement` (oneshot).",
-                      final)
+        self.assertIn("For a new task it is the first phase of the mode, without `/clear`: `/loom:research-questions` "
+                      "(full), `/loom:research` (quick), or `/loom:implement` (oneshot).", final)
+        self.assertNotIn("/clear, then", final)
         self.assertIn("After a restore, or a switch to an existing branch, the task has its own state, "
                       "and the command can be any other.", final)
         step = spec_section("### 9.3 `start-task`", "### 9.4")
@@ -3955,14 +3970,52 @@ class NextLineTest(unittest.TestCase):
         self.assertEqual(ls.PHASES_BY_MODE["quick"][0], "research")
         self.assertEqual(ls.PHASES_BY_MODE["oneshot"], [])
 
+    def test_spec_describes_next_clear(self):
+        sessions = spec_section("### 7.1 Fresh sessions for the big phases", "### 7.2")
+        for needle in ("| `research-questions` → `research` (full mode) | Research is blind",
+                       "| `research` → `design`, `research` → `plan` (quick), `design` → `plan` |",
+                       "| plan approved → `implement` (the first implementation phase, quick and full) |",
+                       "| the last implementation phase → `describe-pr` |",
+                       "| `finish-task` (merged) → the next `start-task` |",
+                       "- `start-task` → the first phase of the mode",
+                       "- an implementation phase → the next one, also after manual verification;",
+                       "- `describe-pr` → `finish-task`, and `iterate` (fixes after the PR) → `finish-task`.",
+                       "`loom-state` computes the rule as `next.clear` (§8.2)"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, sessions)
+        interface = spec_section("### 8.2 Interface", "### 8.3 Rules")
+        self.assertIn('"next": { "command": "/loom:iterate <answers>", "reason": "design has 3 open questions", '
+                      '"clear": false }', interface)
+        self.assertIn("It is a pure function of the state and the command (`next_clear()`, §8.4)", interface)
+        self.assertIn("written as `/clear, then <command>` when `next.clear` is `true`",
+                      spec_section("### 7.4 Phase endings", "### 7.5 Skills and forked context"))
+
+    def test_light_steps_have_no_clear(self):
+        # /clear only before a phase that needs a fresh context (LOOM_SPEC.md 7.1): describe-pr -> finish-task,
+        # a fix on the PR -> finish-task, and the settings stops continue in the same session.
+        final = skill_md("describe-pr").split("## 10. Final message", 1)[1]
+        self.assertIn("Next: /loom:finish-task\n", final)
+        self.assertNotIn("/clear", final)
+        self.assertIn("and `Next:` from `loom-state` (normally `/loom:finish-task`).", skill_md("iterate"))
+        for path in glob.glob(os.path.join(SKILLS_DIR, "**", "*.md"), recursive=True):
+            text = read(path)
+            for stale in ("/clear, then /loom:implement", "/clear, then /loom:iterate",
+                          "/clear, then /loom:finish-task", "/clear, then /loom:research-questions"):
+                with self.subTest(path=os.path.relpath(path, SKILLS_DIR), stale=stale):
+                    self.assertNotIn(stale, text)
+
     def test_implement_manual_steps_name_the_phase_command(self):
         text = skill_md("implement")
         self.assertIn("write `run the manual steps, then ` before the mapped command: normally "
-                      "`run the manual steps, then /clear, then /loom:implement`; after the last phase "
-                      "`/clear, then /loom:describe-pr`, or `/clear, then /loom:finish-task` with an open PR.", text)
+                      "`run the manual steps, then /loom:implement` (no `/clear` between implementation phases); "
+                      "after the last phase `run the manual steps, then /clear, then /loom:describe-pr`, or "
+                      "`run the manual steps, then /loom:finish-task` with an open PR.", text)
+        self.assertNotIn("/clear, then /loom:implement", text)
+        self.assertNotIn("/clear, then /loom:finish-task", text)
         spec = spec_section("### 7.4 Phase endings", "### 7.5 Skills and forked context")
-        self.assertIn("After the last implementation phase the command is `/loom:describe-pr`, or "
-                      "`/loom:finish-task` with an open PR.", spec)
+        self.assertIn("Normally the line is `run the manual steps, then /loom:implement`. After the last implementation "
+                      "phase it is `run the manual steps, then /clear, then /loom:describe-pr`, or "
+                      "`run the manual steps, then /loom:finish-task` with an open PR.", spec)
 
     def test_next_description_and_model_warning(self):
         meta, body = split_frontmatter(skill_md("next"))
@@ -4811,7 +4864,8 @@ class ScreensSkillTest(unittest.TestCase):
         self.assertIn("Run `loom-state --json` after your last write.", final)
         self.assertIn("Next: give feedback, or /loom:screens approve\n", final)
         self.assertIn("after the merge, /loom:backlog attaches the screens to issues", final)
-        self.assertIn("`/clear, then /loom:describe-pr` after the first landing", final)
+        self.assertIn("`/clear, then /loom:describe-pr` after the first landing, or `/loom:finish-task` with an open PR.",
+                      final)
         # Local mode: the final message names the files to open in a browser.
         self.assertIn("the paths of <task dir>/screens/<screen ID>.html", final)
         self.assertIn("after the merge, `/loom:backlog` attaches the screens to issues", screens_spec())
