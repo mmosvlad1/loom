@@ -11,8 +11,11 @@ The layout of the style guide (the docs role `style`). `screens` drafts it as `<
 
 ## Direction
 
-<!-- One named direction, then two sentences: the mood, and what sets it apart. -->
+<!-- One named direction, then two sentences: the mood, and what sets it apart. Then the reason for each font family,
+in a few words. -->
 <Name>. <The mood.> <What sets it apart.>
+
+- `<family>`: <the reason>
 
 ## Colors
 

@@ -73,6 +73,8 @@ This file lists the notable changes of every loom version. The format follows [K
   - A *shell change* (a new tab, a new or renamed navigation item, a changed header), in the scope or in feedback, is recorded in the brief. `screens` finds the existing screens with that shell, also on a canvas for screens that local mode landed, and asks once: update them in this task, or leave them with one `Design screens: update <screen ID>` issue each and a warning in every final message. A later kickoff that covers such an issue turns it into an update. The landing compares each updated screen with its landed file again, so a change of that file after the copy is not lost.
 - Glossary terms **shell** and **base screen**.
 - Eval case `screens-local-base`: `/loom:screens` draws a new screen on the base of a landed screen and keeps its brand, navigation label, and navigation items (8 cases in all).
+- `/loom:screens` avoids the default look of generated screens (LOOM_SPEC.md §9.14.6). The new reference `skills/screens/references/craft-rules.md` lists the looks to avoid, such as purple gradients, a card inside a card, and an icon tile above every heading. It also asks for a reason for each font family and for a second accent color. The directions, the style guide draft, and the screens follow it, on a canvas and in local mode. Your references, your decisions, a landed style guide, and on a canvas the Design type's design system win over it.
+  - The 2–4 directions of stage 2 serve the same audience and differ on at least three of five axes: layout, typography, color, density, and shape. An axis that your references fix stays the same. The message shows them in one table, with the tradeoff of each.
 
 ### Changed
 

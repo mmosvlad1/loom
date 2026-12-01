@@ -29,6 +29,7 @@ Read these files in full before you start:
 
 - `${CLAUDE_SKILL_DIR}/references/brief-template.md` (the brief, `screens-brief.md`)
 - `${CLAUDE_SKILL_DIR}/references/style-guide-template.md` (the layout of the style guide)
+- `${CLAUDE_SKILL_DIR}/references/craft-rules.md` (the default looks to avoid, and what wins over them)
 - `${CLAUDE_PLUGIN_ROOT}/skills/start-task/references/ticket-template.md` (the ticket of the screens task)
 - `${CLAUDE_PLUGIN_ROOT}/skills/backlog/references/issue-format.md` (the issue of the screens task)
 - `${CLAUDE_PLUGIN_ROOT}/skills/implement/references/log-format.md` (the `log.md` entries)
@@ -92,7 +93,7 @@ The *drawing target* of a screens task is `canvas` or `local`. The brief records
 | `design.canvas` is not `null` | `canvas`: the screens of the project are on its canvas. [No canvas in this session](#no-canvas-in-this-session) applies. |
 | Otherwise | `local`, with the reason of the canvas check |
 
-- On a canvas, follow the Design type's own instructions from the result of the canvas check for the artboard format and for visual quality. Do not repeat them anywhere. loom adds only the process of this skill.
+- On a canvas, follow the Design type's own instructions from the result of the canvas check for the artboard format and for visual quality. Do not repeat them anywhere. loom adds only the process of this skill and `craft-rules.md`. On a canvas, `craft-rules.md` holds only for what these instructions and their design system leave open.
 - Your first message names where you draw, in one line: `Drawing: canvas` or `Drawing: local mode (<reason>)`. On a canvas, the same message names the [known limits](#known-limits) once.
 
 ### The canvas check
@@ -288,8 +289,14 @@ Record each result in the brief, and change `updated`. A stage whose result the 
 Record each base screen in its Scope line.
 
 1. **Brief.** In one message, ask what the Audience and References sections lack. References are sites, screenshots, brand assets, or an existing UI. They change the result more than any rule, so ask before you draw. Stop for the answer: end with `Answer here, or later with /loom:screens <answer>.` An answer in this session continues with stage 2.
-2. **Direction.** Skipped when `design.style` is `true`: the direction is settled. Otherwise draw 2-4 different low-fidelity directions: artboards titled `Direction A`, `Direction B`, and so on (canvas), or `<task dir>/screens/_direction-<letter>.html` (local mode). Name the tradeoff of each. Stop for the choice: end with `Choose here, or later with /loom:screens <choice>.` Never pick the direction yourself, unless the user says so. Record the choice in Direction and in Decisions.
-3. **Style guide.** Draft the style guide from the chosen direction as `<task dir>/DESIGN.md`, in the layout of `style-guide-template.md`. When `design.style` is `true`, the draft is a copy of `docs.style` with only the changes that the new screens need (Read it, then Write the copy).
+2. **Direction.** Skipped when `design.style` is `true`: the direction is settled. Otherwise draw 2-4 different low-fidelity directions: artboards titled `Direction A`, `Direction B`, and so on (canvas), or `<task dir>/screens/_direction-<letter>.html` (local mode). Each direction follows `craft-rules.md`.
+   - Every direction serves the Audience of the brief and uses its References. The directions differ in the look, not in the users.
+   - The five axes: **layout** (how the screen is divided, and where the main action is), **typography** (the families and the scale), **color** (the ground tone, and how the accent is used), **density** (how much one screen shows), and **shape** (radii, borders, shadows). For a screen with a base screen, the layout axis varies only the content area: the shell stays that of the base screen.
+   - Any two directions differ on at least three of the five axes. An axis that the References fix stays the same in every direction. With fewer than three free axes, the directions differ on each free axis.
+   - Show the directions in one table: one row per direction, one column per axis. Name the tradeoff of each in a last column.
+
+   Stop for the choice: end with `Choose here, or later with /loom:screens <choice>.` Never pick the direction yourself, unless the user says so. Record the choice in Direction and in Decisions.
+3. **Style guide.** Draft the style guide from the chosen direction as `<task dir>/DESIGN.md`, in the layout of `style-guide-template.md`. A new draft follows `craft-rules.md`: its Direction section names the reason for each font family. When `design.style` is `true`, the draft is a copy of `docs.style` with only the changes that the new screens need (Read it, then Write the copy). The copy gets a reason only for a font family that the task adds.
 4. **Screens.** In the same run as stage 3, draw each screen of the Scope, in the states that the Scope lists, with the tokens of the style guide draft. Draw a screen after its base screen, and keep its shell ([Draw on a base screen](#draw-on-a-base-screen)). On a canvas: one artboard per screen, its title the screen ID. In local mode: one file per screen ([Local mode](#local-mode)). Draw each update entry as [Shell changes](#shell-changes) describes. Mark each drawn screen `drafted` in the brief. Then stop with the [final message](#10-final-message) of the drafts: `Next: give feedback, or /loom:screens approve`.
 
 ### Base screens
@@ -470,7 +477,7 @@ Kickoff only, on a canvas, when `design.canvas` is not `null`. It runs before th
   - Use real content from the vision and the issue: names, numbers, and labels. Never write placeholder text.
   - Define each token of the style guide draft by its name, as a CSS custom property in `:root`. Take every color, font, size, and space from a `var(--<name>)`.
   - Draw every state that the Scope lists, each in its own file.
-  - Add no decoration that the style guide does not name: no gradient, shadow, icon, or image beyond it.
+  - Add no decoration that the style guide does not name: no gradient, shadow, icon, or image beyond it. For what the style guide leaves open, follow `craft-rules.md`.
   - Keep a contrast ratio of 4.5:1 or more for text. Give every interactive element a visible focus state.
   - Make the page work at a width of 360px, without horizontal scrolling.
   - Use one file with semantic elements (`main`, `nav`, `button`, `label`), and no external script.
