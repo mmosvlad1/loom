@@ -37,6 +37,35 @@ Read `[dependency-groups]` → `dev` (and the older `[tool.uv]` → `dev-depende
 - One or more missing: list `uv add --dev <the missing ones>` in the plan. It changes `pyproject.toml` and `uv.lock`; both go into the setup commit. It runs in setup step 7, after `uv init --bare` and `uv lock`.
 - The project uses other tools for the same job (for example `mypy` instead of `pyright`, `flake8` or `black` instead of `ruff`): ask the user which tools the targets run. Use the answer in the Makefile; do not add a second tool for the same job.
 
+### Exclude `.claude` from lint and format
+
+`.claude/` holds tool files (loom's status line script, the settings), not project code. loom never changes the status line script to pass the project's lint: setup copies `templates/loom-statusline.py` unchanged. The exclusion of `.claude` goes with that script.
+
+**When.** Both hold:
+
+- `.claude/loom-statusline.py` is in the project, or this run writes it (the user keeps the status line);
+- a lint or format command of the checks covers `.claude/` (for example `uv run ruff check .` and `uv run ruff format --check .`).
+
+Without the script, `.claude/` holds no Python file of loom, and setup does not touch the project's lint config.
+
+**ruff.** The lint tool is ruff, and the ruff config does not exclude `.claude` yet in the top-level `exclude` or `extend-exclude` (`lint.exclude` or `format.exclude` covers only one of the two commands): the plan adds `.claude` to the top-level `extend-exclude` of the ruff config that the project uses. ruff reads the first of `.ruff.toml`, `ruff.toml`, and the `[tool.ruff]` keys of `pyproject.toml`; with none of them, the config is `pyproject.toml`. Take the first case that matches:
+
+1. The config has a top-level `extend-exclude` (in `.ruff.toml` or `ruff.toml`: above the first table header; in `pyproject.toml`: in the `[tool.ruff]` table): append `".claude"` to that list.
+2. `.ruff.toml` or `ruff.toml`: add the line `extend-exclude = [".claude"]` at the top of the file, above the first table header (for example `[lint]`). Below a header, the key belongs to that table.
+3. `pyproject.toml` with a `[tool.ruff]` line: add the line `extend-exclude = [".claude"]` right below that line.
+4. `pyproject.toml` without a `[tool.ruff]` line (sub-tables such as `[tool.ruff.lint]` do not count; also a new project after `uv init --bare`): append these two lines at the end of the file:
+
+    ```toml
+    [tool.ruff]
+    extend-exclude = [".claude"]
+    ```
+
+Nothing else in the config changes. Never add a second `extend-exclude` key to a table: a duplicate key is a TOML error, and ruff stops with exit status 2.
+
+**In the plan.** It is a file change like any other. The plan shows it as a `diff` block (on a new project: the lines that setup appends after `uv init --bare`). Setup writes it in step 7, after the stack commands and before the checks run. It goes into the setup commit.
+
+**Another tool.** The project uses another tool for lint or format (for example `flake8` or `black`), and it covers `.claude/`: say so in the plan, and propose the same exclusion of `.claude` in that tool's own config. Never write config for a tool that the project does not use.
+
 ## CI
 
 Template: `templates/ci.python-uv.yml`. Fill in:
