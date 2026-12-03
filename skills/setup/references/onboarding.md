@@ -108,7 +108,7 @@ The kickoff commit holds only `.claude/loom.json`, `.claude/settings.json`, and 
 2. Run `git add -- <paths>` with the paths of this commit that git does not ignore: `.claude/loom.json`, `.claude/settings.json`, and the changed `.gitignore`. Leave every ignored path out of it: `git add` with one ignored path exits 1. Then add each ignored path, only after the user chose "commit it anyway" in the plan, with its own `git add -f -- <path>`. Never use `git add -A` or `git add .`.
 3. Run `git status --porcelain --untracked-files=all`. Another staged path does not belong to the kickoff commit: run `git restore --staged -- <path>` for it, and name it in a `Warning:` line.
 4. Run `git commit -F <task dir>/commit-msg.txt`. Never pass `--no-verify`.
-5. If the commit fails, stop with the error output: `Result: kickoff commit failed: <the error>`, `Next: fix it, then /loom:setup`. A git hook of the project can reject the commit: a `pre-commit` hook, or a `commit-msg` hook that checks the subject. If the hook rejects the subject format, add `Warning: the hook rejects the commit subject format; change the hook's rule first: loom has no setting for another format`. The re-run makes the kickoff commit again.
+5. If the commit fails, stop: `Result: kickoff commit failed: <the error>`, `Next: fix it, then /loom:setup`. When the error output has several lines (for example the output of a `pre-commit` hook), put its key lines into the diagnosis of `final-answer.md`, and end the `Result:` line after `failed`. A git hook of the project can reject the commit: a `pre-commit` hook, or a `commit-msg` hook that checks the subject. If the hook rejects the subject format, add `Warning: the hook rejects the commit subject format; change the hook's rule first: loom has no setting for another format`. The re-run makes the kickoff commit again.
 
 ### Research questions file
 
@@ -132,9 +132,11 @@ Warning: <one line per warning, if any>
 Next: /clear, then <next.command>
 ```
 
-- Add `Labels: <created labels, or skipped>` after `Result:` when this run created labels.
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
+- The `Labels:` line of step 10 of the skill: `Labels: <count> created`, or `Labels: skipped`, when the plan of this run listed labels. No label names. A stop after kickoff step 3 has it too (for example a failed kickoff commit).
 - `<kickoff commit short hash>` is `git rev-parse --short HEAD` right after the commit.
-- A private repository: add the `Warning:` line of the skill about the ruleset.
+- A private repository: add the `Warning:` line of the skill about the ruleset. Only this final message has it, never a stop.
 - `Next:` comes from `next.command`, mapped as `final-answer.md` describes: normally `/clear, then /loom:research`.
 
 ---

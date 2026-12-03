@@ -201,6 +201,8 @@ Warning: <one line per warning, if any>
 Next: /clear, then /loom:start-task #<n> (pick the issue with /loom:backlog)
 ```
 
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
 - Take the squash commit from `git log -1 --format=%h <main>`.
 - `Next:` comes from `loom-state` and is mapped as `final-answer.md` describes. On the main branch `next.command` is `/loom:start-task #<n>`: write it as `loom-state` prints it, with the literal `#<n>`. Do not choose an issue.
 - A stop in steps 5-7 (a failed `git pull --ff-only`, archive, or ruleset call) does not use this message: it ends with `Result: <the error>` and `Next: /loom:finish-task #<n>`.

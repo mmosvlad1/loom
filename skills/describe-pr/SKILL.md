@@ -154,7 +154,7 @@ For each row of `## Resolved Decisions` in `03-design.md` and `04-plan.md` with 
 Follow the Rebase rules of `git-flow.md`: the guarded `git fetch origin <main>`, then `git rebase origin/<main>` (or `<main>` without a remote `origin`), and the conflict rules.
 
 - If the rebase brought changes (`HEAD` changed), run `checks.check` again.
-- If the checks fail: do not push. Stop with `Result: checks fail after the rebase on <base>` and `Next: /loom:iterate <the failing check and its key lines>`. `/loom:iterate` fixes it as code feedback.
+- If the checks fail: do not push. Stop with `Result: checks fail after the rebase on <base>` and `Next: /loom:iterate <the failing check and its key lines>`. `/loom:iterate` fixes it as code feedback. This stop has no diagnosis: the failing check and its key lines are the argument of the `Next:` line (one fact, one place, `final-answer.md`).
 
 ## 8. Pull request
 
@@ -213,6 +213,8 @@ Result: PR #<number> opened: <url>
 Warning: <one line per warning, if any>
 Next: /loom:finish-task
 ```
+
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
 
 - Add `Docs: <the files written or changed>` and `Issues: <#k, #m>` (created follow-ups) after `Result:`, one line each, when they exist.
 - `Next:` comes from `loom-state` (`next.command` is normally `/loom:finish-task`; it watches the checks).

@@ -62,7 +62,7 @@ Read these files before you ask the user anything. The skill's tool permissions 
 
 ## 1. Check preconditions
 
-Take the first matching row. Stop rows end in the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`.
+Take the first matching row. Stop rows end in the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
 
 | Check | Action |
 |---|---|
@@ -94,7 +94,8 @@ The *drawing target* of a screens task is `canvas` or `local`. The brief records
 | Otherwise | `local`, with the reason of the canvas check |
 
 - On a canvas, follow the Design type's own instructions from the result of the canvas check for the artboard format and for visual quality. Do not repeat them anywhere. loom adds only the process of this skill and `craft-rules.md`. On a canvas, `craft-rules.md` holds only for what these instructions and their design system leave open.
-- Your first message names where you draw, in one line: `Drawing: canvas` or `Drawing: local mode (<reason>)`. On a canvas, the same message names the [known limits](#known-limits) once.
+- Your first message names where you draw, in one line: `Drawing: canvas` or `Drawing: local mode (<reason>)`, when that message is a question (for example the question of stage 1, or a confirmation). On a canvas, the same message names the [known limits](#known-limits) once.
+- When the first message of the run is a final message in the `final-answer.md` format (the drafts message, a landing, the state message, or a stop), write no `Drawing:` line. The brief records the drawing target, and the `Result:` line of the drafts names it. When this run chose local mode itself with a reason other than `recorded in the brief` (for example `no Artifact tool in this session`), add `Warning: local mode: <reason>` to that message. On a canvas, the known limits then go into one `Warning:` line, only in the drafts message or a landing message; a stop leaves them to a later run.
 
 ### The canvas check
 
@@ -273,7 +274,7 @@ The landing writes the drafts over the landed files, so each landed file needs i
 
 - The style guide: when `design.style` is `true` and `log.md` has a `done` entry of phase 1, copy `docs.style` to `<task dir>/DESIGN.md`.
 - The screens: each file below `docs.screens` that [the branch diff of the screens](#values) lists.
-  - In local mode, copy an `.html` screen to `<task dir>/screens/<screen ID>.html`. A `.dc.html` or image screen cannot become a local HTML draft: say so. It stays as landed, without a draft, until feedback on it draws a new one ([Feedback](#7-feedback)).
+  - In local mode, copy an `.html` screen to `<task dir>/screens/<screen ID>.html`. A `.dc.html` or image screen cannot become a local HTML draft: add `Warning: <screen ID>: a <.dc.html | image> screen has no local draft; it stays as landed` to the final message. It stays as landed, without a draft, until feedback on it draws a new one ([Feedback](#7-feedback)).
   - On a canvas, the artboards are the screen drafts: copy nothing.
 
 ## 6. Stages
@@ -373,7 +374,7 @@ Feedback comes in the conversation or as the argument.
 - A decision that is settled stays settled. When feedback contradicts a recorded decision, name the decision and ask before you change it.
 - A screen that the feedback adds joins Scope and Screens, if it serves the vision or an issue. It names its base screen ([Base screens](#base-screens)).
 - Feedback that changes the shell of one screen is a [shell change](#shell-changes). Apply it to every screen of the Scope that shares that shell. Then find the affected existing screens, and ask once.
-- In local mode, feedback on a landed `.dc.html` or image screen (it has no draft) draws a new draft `<task dir>/screens/<screen ID>.html`. Tell the user: the landing then removes the old file, because a screen ID has one file.
+- In local mode, feedback on a landed `.dc.html` or image screen (it has no draft) draws a new draft `<task dir>/screens/<screen ID>.html`. Tell the user in a `Warning:` line of the final message: the landing then removes the old file, because a screen ID has one file.
 - Then stop again with the final message of the drafts: `Next: give feedback, or /loom:screens approve`.
 
 ## 8. Landing
@@ -411,7 +412,7 @@ A *target* is a file that this landing writes: `docs.style`, and the path below 
 
    Without "yes", stop: `Result: nothing landed`, `Next: give feedback, or /loom:screens approve`.
 2. **Write.** Write the style guide to `docs.style` (Read the draft, then Write it; Read `docs.style` first when it exists). Copy each `drafted` screen that has a draft unchanged to its path below `docs.screens`: Read the source file, then Write the target. Never write a screen from memory. Run `git rm -- <path>` for each file to remove.
-3. **Checks.** Run `checks.check` from the state, as `git-flow.md` describes. On failure, stop and leave the files in the working tree: `Result: checks fail after the landing: <the key lines>`, `Next: fix the drafts (<task dir>/DESIGN.md or the screen drafts), then /loom:screens approve`. In that line, name the drafts of the current drawing target in place of "the screen drafts": the artboards `<screen ID>` (canvas), or the paths `<task dir>/screens/<screen ID>.html` (local mode). The next `approve` writes the drafts over the landed files again.
+3. **Checks.** Run `checks.check` from the state, as `git-flow.md` describes. On failure, stop and leave the files in the working tree. Write the diagnosis of `final-answer.md` before the block: the key failure lines, the cause when the output shows it, and the fix you propose; do not apply it. Then `Result: checks fail after the landing; nothing committed`, `Next: fix the drafts (<task dir>/DESIGN.md or the screen drafts), then /loom:screens approve`. In that line, name the drafts of the current drawing target in place of "the screen drafts": the artboards `<screen ID>` (canvas), or the paths `<task dir>/screens/<screen ID>.html` (local mode). The next `approve` writes the drafts over the landed files again.
 4. **Commit.** Stage every changed docs path with `git add -- <paths>`: `docs.style` and the screen files. Run `git status --porcelain --untracked-files=all`; nothing outside `<task dir>` may be left unstaged or untracked. If something is, ask the user. Write the message to `<task dir>/commit-msg.txt` (Read it first when it exists), then run `git commit -F <task dir>/commit-msg.txt`. If the commit fails (a hook refuses it), stop: `Result: landing commit failed: <the error>`, `Next: fix it, then /loom:screens approve`. Take the first matching case:
    - **The first landing** (`log.md` has no `done` entry of phase 1): the subject `docs(design): <summary> (#<n>)`, a blank line, the body `Phase 1: oneshot`. Before the commit, append the `in-progress` entry unless it is the last entry of phase 1. After the commit, append the done entry, with `git rev-parse --short HEAD`:
 
@@ -446,7 +447,7 @@ One canvas per project. Its content is files: the index `project/canvas.json` (t
 - **Draw or change.** Follow the Design type's instructions. An update is a publish to the canvas `url` with `files`: each published path, mapped to the local file you wrote.
 - **Shell.** Where the Design type's instructions offer shared components or a design system, use them for the shell.
 - **A canvas that the session cannot open** (another account, a deleted canvas): say so. At kickoff, only report it. On the screens branch, when a stage first draws, offer a new canvas built from the screen files of `design.screens`: one artboard per screen, its title the screen ID. Create it as above after "yes"; its URL replaces the old one.
-- **Comments.** A comment on the canvas reaches the session only when the user sends it to Claude. Say so once. Feedback in the conversation always works.
+- **Comments.** A comment on the canvas reaches the session only when the user sends it to Claude. Say so once, with the [known limits](#known-limits). Feedback in the conversation always works.
 - **Access.** The canvas is private to its owner until the owner shares it. The URL in `.claude/loom.json` gives no access.
 - **History.** Do not rely on a version history of the canvas. The landed files in git are the record.
 
@@ -484,7 +485,7 @@ Kickoff only, on a canvas, when `design.canvas` is not `null`. It runs before th
 
 ### Known limits
 
-Tell the user these once, in the first message on a canvas:
+Tell the user these once, in the first message on a canvas: in the message with the `Drawing: canvas` line, or in one `Warning:` line of the drafts message or a landing message when that first message is one of them ([Canvas or local mode](#2-canvas-or-local-mode)):
 
 - An image that an artboard loads from the canvas (an uploaded asset) is not part of the screen file.
 - Links between artboards keep the file names of the canvas.
@@ -492,7 +493,7 @@ Tell the user these once, in the first message on a canvas:
 
 ## 10. Final message
 
-Run `loom-state --json` after your last write. Use the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`. Add one `Warning:` line per entry of its `warnings`, and per warning of this run. When Decisions records affected screens that keep the old shell, add `Warning: <k> screens still show the old shell: <screen IDs>` ([Shell changes](#shell-changes)). When that line says `update issues pending`, end the warning with `; update issues not created`.
+Run `loom-state --json` after your last write. Use the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block). Add one `Warning:` line per entry of its `warnings`, and per warning of this run. When Decisions records affected screens that keep the old shell, add `Warning: <k> screens still show the old shell: <screen IDs>` ([Shell changes](#shell-changes)). When that line says `update issues pending`, end the warning with `; update issues not created`.
 
 **The drafts** (stage 4, and after feedback):
 
@@ -501,6 +502,8 @@ Result: <k> of <m> screens drafted (<canvas | local mode>); style guide draft <t
 Screens: <the canvas URL, or the paths of <task dir>/screens/<screen ID>.html, comma-separated>
 Next: give feedback, or /loom:screens approve
 ```
+
+A choice of this run that the user must know is a `Warning:` line. The other choices are in the Decisions of the brief.
 
 **The landing:**
 

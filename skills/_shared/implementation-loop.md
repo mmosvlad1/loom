@@ -39,11 +39,21 @@ The plan gives the change in one fixed form, inside the `### Changes` of `## Pha
 3. Show the `diff` (only the missing part, when the file has some of it). Ask for confirmation once.
 4. After "yes", change the file with the Edit tool (the Write tool for a new file). Never write it with a shell command. Keep the file valid JSON.
 5. If the user does not say "yes", or the permission system denies the edit, stop. Start nothing of phase N: no `in-progress` entry, no implementer. The final message of `implement`:
+   ````markdown
    ```text
    Result: implementation phase <N> not started: .claude/settings.json is unchanged
+   ```
+
+   ```diff
    <the diff block>
+   ```
+
+   ```text
    Next: apply the change to .claude/settings.json yourself, then /loom:implement. To change the plan instead, run /loom:iterate <feedback>.
    ```
+   ````
+
+   The `diff` is its own code block between the two `text` blocks (`final-answer.md`, the exception for another block). The `Manual verification:` steps of done phases stay in the first `text` block, after `Result:`.
    - When earlier implementation phases of the same run are done, the `Result:` line names them first, for example `implementation phase 1 of 3 done (<hash>); implementation phase 2 not started: .claude/settings.json is unchanged`. Keep their `Manual verification:` steps in the message, also in run mode `all`. When there are manual steps, the `Next:` line starts with `run the manual steps, `: `Next: run the manual steps, apply the change to .claude/settings.json yourself, then /loom:implement`.
    - From `iterate`, the phase stays blocked. The `Result:` line is `Result: implementation phase <N> stays blocked: .claude/settings.json is unchanged`. The `Next:` line names `/loom:iterate` in place of `/loom:implement`: `implement` refuses a blocked phase.
 
@@ -79,7 +89,7 @@ The implementer is the second guard: a settings item that reaches it comes back 
    - Fix mode: the same reference, the word `Fix`, and the fix items. A settings item is never a fix item here ([A fix of a settings file](#a-fix-of-a-settings-file)).
    - If the working tree already holds part of the work (a resumed run), add: `The working tree already contains part of this work; continue from it.`
    - If an earlier run was blocked, add the reason as context: `An earlier run was blocked by: <reason>.`
-2. **Open problems.** Read the implementer's report. If `Open problems` lists a problem that needs a design decision or a plan change (the form Expected / Found / Why it matters), stop the loop. The result is **blocked**, with that problem as the reason. Do not ask the implementer to guess. A problem that needs a change of `.claude/settings.json` or `.claude/settings.local.json` is a settings item: the reason is `settings: <the item>`.
+2. **Open problems.** Read the implementer's report. If `Open problems` lists a problem that needs a design decision or a plan change (the form Expected / Found / Why it matters), stop the loop. The result is **blocked**. The reason is a one-line summary of the problem; the Expected / Found / Why it matters detail goes to the diagnosis of the final message ([Results](#results)). Do not ask the implementer to guess. A problem that needs a change of `.claude/settings.json` or `.claude/settings.local.json` is a settings item: the reason is `settings: <the item>`.
 3. **Configuration change.** Run `git status --porcelain -- .claude/loom.json`. If it shows the file changed, or the implementer's `Files changed` lists `.claude/loom.json`, the configuration you hold came from the state before the change. The report is a claim, so check both. Run `loom-state --json` again. Take the configuration from its output (`checks`, `docs`, `design`, `mainBranch`, `implement`, `hooks`), and use it from now on:
    - for your own `checks.check` run in step 4;
    - for the reviewer prompt in step 5;
@@ -88,7 +98,7 @@ The implementer is the second guard: a settings item that reaches it comes back 
    The implementer already ran `loom-state --json` after it changed the file. Implementation phase 1 of the onboarding task is such a run, but the rule holds for every task.
 4. **Checks.** Run `checks.check` yourself, once, as the shared `git-flow.md` describes.
    - The `SubagentStop` hook already ran it when the implementer finished. The hook blocks the implementer while the checks fail, but lets it stop after `hooks.maxCheckAttempts` failed attempts.
-   - So failing checks here mean the hook gave up. Stop the loop. The result is **blocked**, with the reason `checks.check fails: <the key failure lines>`.
+   - So failing checks here mean the hook gave up. Stop the loop. The result is **blocked**, with the reason `checks.check fails: <one summary line>`: the tool, the count, the file, and the rule codes, e.g. `checks.check fails: ruff check, 4 errors in shop/pricing.py (E501, F401)`. The key failure lines go to the diagnosis of the final message ([Results](#results)).
    - Never commit while the checks fail.
 5. **Reviewer.** Launch `loom:implementation-reviewer` with the same reference, the `Conventions:` and `Main branch:` lines, the implementer's report, and the fix items (if any). Use fix mode when the run had fix items: write `fix mode` and the items in the prompt.
 6. **Verdict.**
@@ -111,7 +121,7 @@ Send only `blocking` items back to the implementer. Never send `nit` items, devi
 | Result | What you do |
 |---|---|
 | **done** | Commit as the shared `git-flow.md` describes. Then write the `done` entry in `log.md`. |
-| **blocked** | Do not commit. Leave the change in the working tree. Append `## Phase N — blocked` and a `Reason:` line to `log.md`. Stop. `/loom:iterate` fixes a blocked phase. For a `settings:` reason, the final message ends with the `Next:` line of [A fix of a settings file](#a-fix-of-a-settings-file). |
+| **blocked** | Do not commit. Leave the change in the working tree. Append `## Phase N — blocked` and a `Reason:` line to `log.md`. Stop. `/loom:iterate` fixes a blocked phase. The final message writes the diagnosis of the shared `final-answer.md` before the block when one line cannot carry the facts: the key failure lines of failing checks, or an open problem (Expected / Found / Why it matters). The `Status:` line keeps the one-line reason, and the diagnosis does not repeat it. For a `settings:` reason, the final message ends with the `Next:` line of [A fix of a settings file](#a-fix-of-a-settings-file). |
 
 The exact `log.md` entries are in the plugin file `skills/implement/references/log-format.md`.
 

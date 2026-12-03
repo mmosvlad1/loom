@@ -94,7 +94,7 @@ Exception (quick and full only; oneshot has no plan): a dirty working tree whose
    - **discard**: delete the changes, then start phase N on a clean working tree. Say clearly: **discarded changes cannot be recovered.**
 4. Stash and discard change the working tree. Confirm them before you run anything, and follow "Stash and discard" in `git-flow.md` exactly:
    - Show the exact commands and the files they touch. Ask for "yes".
-   - **stash**: first `git check-ignore -q <task dir>`, then the plain or the pathspec form of `git stash push --include-untracked`, with the message `'loom #<n> phase N <today>'`. Check the exit status; on failure stop with its output.
+   - **stash**: first `git check-ignore -q <task dir>`, then the plain or the pathspec form of `git stash push --include-untracked`, with the message `'loom #<n> phase N <today>'`. Check the exit status; on failure stop, with the key lines of its output in the diagnosis of `final-answer.md`.
    - **discard**: `git restore --source=HEAD --staged --worktree -- <tracked changed paths>`, then `git clean -f -- <untracked paths>`. Name every path. Never touch `<task dir>`.
    - Without "yes", stop with `Result: nothing changed` and `Next: choose resume, stash, or discard with /loom:implement, or commit the changes yourself`.
 5. Continue with section 3. Phase N is the first implementation phase to run. If you chose **resume**, tell the implementer that the working tree already contains part of the work.
@@ -170,13 +170,13 @@ After a done phase, take the first matching row:
 
 ## 6. Final message
 
-Run `loom-state --json` after your last write. Use the `final-answer.md` format:
+Run `loom-state --json` after your last write. Use the `final-answer.md` format. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block). Its lines:
 
 - `Artifact: <task dir>/log.md`.
 - `Status`:
   - one phase done: `implementation phase N of <total> done (<hash>)`.
   - several phases done in this run: `implementation phases 1-3 of 3 done (<hash>, <hash>, <hash>)`.
-  - blocked: `implementation phase N blocked: <reason>`. If earlier phases of this run are done, add them before: `implementation phase 1 of 3 done (<hash>); implementation phase 2 blocked: <reason>`.
+  - blocked: `implementation phase N blocked: <reason>`. If earlier phases of this run are done, add them before: `implementation phase 1 of 3 done (<hash>); implementation phase 2 blocked: <reason>`. `<reason>` is the one line of the `Reason:` entry in `log.md`. The key failure lines or the open problem go to the diagnosis of `final-answer.md`, before the block ("Results" in `implementation-loop.md`).
 - `Open questions: 0`.
 - `Manual verification:` with the steps of the phases that need them, grouped by phase. Omit it when there are none.
 - `Warning:` lines from section 1, and one `Warning:` line per blocking deviation you could not record elsewhere.

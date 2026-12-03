@@ -4461,11 +4461,21 @@ class ScreensSkillTest(unittest.TestCase):
                        "follow the Design type's own instructions from the result of the canvas check for the artboard "
                        "format and for visual quality. Do not repeat them anywhere.",
                        "Your first message names where you draw, in one line: `Drawing: canvas` or "
-                       "`Drawing: local mode (<reason>)`."):
+                       "`Drawing: local mode (<reason>)`, when that message is a question",
+                       "When the first message of the run is a final message in the `final-answer.md` format (the "
+                       "drafts message, a landing, the state message, or a stop), write no `Drawing:` line.",
+                       "When this run chose local mode itself with a reason other than `recorded in the brief` (for "
+                       "example `no Artifact tool in this session`), add `Warning: local mode: <reason>` to that "
+                       "message.",
+                       "On a canvas, the known limits then go into one `Warning:` line, only in the drafts message or "
+                       "a landing message; a stop leaves them to a later run."):
             with self.subTest(needle=needle):
                 self.assertIn(needle, mode)
         canvas = spec_section("#### 9.14.7 The canvas and local mode", "#### 9.14.8")
         for needle in ("`--local` asks for local mode", "`Drawing: canvas` or `Drawing: local mode (<reason>)`",
+                       "it has no `Drawing:` line: the brief records the drawing target",
+                       "that message adds `Warning: local mode: <reason>`",
+                       "only in the drafts message or a landing message, never on a stop",
                        "`screens` follows them and does not repeat them."):
             with self.subTest(spec=needle):
                 self.assertIn(needle, canvas)
@@ -4646,8 +4656,9 @@ class ScreensSkillTest(unittest.TestCase):
                        "when `design.style` is `true` and `log.md` has a `done` entry of phase 1, copy `docs.style` to "
                        "`<task dir>/DESIGN.md`", "[the branch diff of the screens](#values)",
                        "In local mode, copy an `.html` screen to `<task dir>/screens/<screen ID>.html`.",
-                       "A `.dc.html` or image screen cannot become a local HTML draft: say so. It stays as landed, "
-                       "without a draft, until feedback on it draws a new one",
+                       "A `.dc.html` or image screen cannot become a local HTML draft: add `Warning: <screen ID>: a "
+                       "<.dc.html | image> screen has no local draft; it stays as landed` to the final message. It "
+                       "stays as landed, without a draft, until feedback on it draws a new one",
                        "On a canvas, the artboards are the screen drafts: copy nothing."):
             with self.subTest(drafts=needle):
                 self.assertIn(needle, drafts)
@@ -5074,8 +5085,8 @@ class ScreensSkillTest(unittest.TestCase):
         """R5: in local mode a landed .dc.html or image screen gets a new HTML draft; the landing removes the old file."""
         feedback = section(screens_body(), "## 7. Feedback")
         self.assertIn("In local mode, feedback on a landed `.dc.html` or image screen (it has no draft) draws a new "
-                      "draft `<task dir>/screens/<screen ID>.html`. Tell the user: the landing then removes the old "
-                      "file, because a screen ID has one file.", feedback)
+                      "draft `<task dir>/screens/<screen ID>.html`. Tell the user in a `Warning:` line of the final "
+                      "message: the landing then removes the old file, because a screen ID has one file.", feedback)
         self.assertIn("each file to remove: a path of `design.screens` with the screen ID of a target screen and "
                       "another extension", section(screens_body(), "## 8. Landing"))
         self.assertIn("Feedback on such a screen draws a new draft `<task dir>/screens/<screen ID>.html`",
@@ -5849,6 +5860,367 @@ class ScreensTaskInOtherSkillsTest(unittest.TestCase):
         done = dict(base, task=task, implementation={"total": 1, "done": 1, "inProgress": None, "blocked": None,
                                                      "phases": [{"number": 1, "status": "done"}]})
         self.assertEqual(ls.decide_next(done)["command"], "/loom:describe-pr")
+
+
+# The point-of-use sentence of every final message (LOOM_SPEC.md 7.4); one wording everywhere.
+FINAL_SENTENCE = ("The message starts with the first line of the block and ends with the `Next:` line: no sentence "
+                  "before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).")
+
+
+def result_templates() -> List[Tuple[str, str]]:
+    """Every literal `Result: …` line of the skill texts, with its file."""
+    found = []
+    for path in sorted(glob.glob(os.path.join(SKILLS_DIR, "**", "*.md"), recursive=True)):
+        rel = os.path.relpath(path, SKILLS_DIR).replace(os.sep, "/")
+        text = read(path)
+        for line in re.findall(r"`(Result: [^`\n]*)`", text) + re.findall(r"(?m)^[ \t]*(Result: [^`\n]*)$", text):
+            found.append((rel, line))
+    return found
+
+
+class FinalMessageShapeTest(unittest.TestCase):
+    """The last message is the format block; only a failure stop puts a diagnosis before it (LOOM_SPEC.md 7.4)."""
+
+    def final(self) -> str:
+        return shared("final-answer.md")
+
+    def part(self, heading: str) -> str:
+        return self.final().split(heading + "\n", 1)[1].split("\n## ", 1)[0]
+
+    def spec74(self) -> str:
+        return spec_section("### 7.4 Phase endings", "### 7.5 Skills and forked context")
+
+    def test_the_block_is_the_last_message(self):
+        intro = self.final().split("## Format", 1)[0]
+        for needle in ("The last message is the format block.", "Write the block as one `text` code block.",
+                       "The only text outside the block is a [diagnosis](#diagnosis): only before the block, and "
+                       "only on a failure stop.", "Nothing comes after the `Next:` line."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, intro)
+        self.assertNotIn("and nothing else", intro)
+        self.assertIn("One exception: when the skill's own text puts another block into its final message (for "
+                      "example the `diff` of a refused settings change in `implementation-loop.md`), follow the skill. "
+                      "That block stands where the skill says, as its own code block, and the format lines around it "
+                      "stay in `text` code blocks.", intro)
+        self.assertIn("<the diff block>", shared("implementation-loop.md"))
+        # The phase skills end with the format; "nothing else" would forbid the diagnosis.
+        for name in ("research", "design", "plan", "research-questions"):
+            with self.subTest(skill=name):
+                self.assertIn("- End with the `final-answer.md` format.", skill_md(name))
+                self.assertNotIn("format and nothing else", skill_md(name))
+        self.assertIn("- Write the `Next` line last. Nothing comes after it.", self.part("## Rules"))
+
+    def test_diagnosis(self):
+        text = self.part("## Diagnosis")
+        for needle in ("A *diagnosis* is a short markdown list before the block.",
+                       "- The skill stops because something failed, and the user must fix it.",
+                       "- One short `Result:` line cannot carry the facts: failing checks, a command that failed with "
+                       "several lines of output, or a blocked implementation phase.",
+                       "- A stop on a precondition that comes from the state, e.g. an artifact that is not approved, "
+                       "an active task, or a dirty working tree.",
+                       "- A stop whose `Next:` line carries the failure as the argument of a command, e.g. "
+                       "`Next: /loom:iterate <the failing check and its key lines>` of `describe-pr`.",
+                       "Write at most 6 list items, one item per line (`- …`). No headings, no bold labels, no lists "
+                       "of options. Write file names, commands, and rule codes in inline code.",
+                       "A blocked implementation phase has its one-line reason in the `Status:` line. Its diagnosis "
+                       "holds the key failure lines or the open problem (Expected / Found / Why it matters), not that "
+                       "summary again.",
+                       "Never guess.", "At most one more item names an alternative.",
+                       "Do not apply the fix. The stop rule of the skill still holds."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        order = ["1. What failed: the key failure lines, or one summary line (tool, count, file, rule codes).",
+                 "2. `Cause:` one or two sentences, only when the evidence shows the cause.",
+                 "3. `Proposed fix:` the one fix you recommend."]
+        self.assertEqual([text.index(o) for o in order], sorted(text.index(o) for o in order))
+
+    def test_result_line_is_short(self):
+        fields = self.part("## Fields")
+        self.assertIn("- **Result**: short, at most 20 words after `Result:`. It names what happened and where", fields)
+        self.assertIn("Never put raw tool output into it: the details go to the [diagnosis](#diagnosis).", fields)
+        self.assertIn("A one-line error of `git` or `gh` (`<the error>`) may stay in the line when the line keeps "
+                      "the limit.", fields)
+        self.assertIn("The limit holds for the words you choose. A `Result:` text that the skill gives stays complete: "
+                      "the names, paths, and hashes that it lists do not count.", fields)
+        # Every Result template of the skills keeps the limit; a <placeholder> counts as one word.
+        templates = result_templates()
+        self.assertGreater(len(templates), 50)
+        for rel, line in templates:
+            words = re.sub(r"<[^<>]*>", "X", line[len("Result: "):]).split()
+            with self.subTest(file=rel, line=line):
+                self.assertLessEqual(len(words), 20)
+
+    def test_one_fact_one_place(self):
+        rules = self.part("## Rules")
+        for needle in ("- A failure stop adds no list of finished steps. It has only the lines that the format or the "
+                       "skill's own text names, for example done implementation phases, `Labels:`, or manual "
+                       "verification steps. A re-run continues from the state.",
+                       "- A note that the skill tells you to give the user (\"say so\", \"tell the user\") is a "
+                       "`Warning:` line of the block, unless the skill names another place.",
+                       "- One fact, one place. A fact in the diagnosis, the `Result:` line, a `Warning:` line, or the "
+                       "`Next:` line appears in no other of them."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rules)
+
+    def test_host_summary(self):
+        text = self.part("## Host summary")
+        for needle in ("Some hosts add their own summary of the turn: a recap field or box, a task list, or an offer "
+                       "of a host feature (e.g. automatic CI fixes). This does not change the format:",
+                       "- The last message does not open with recap sentences, and it adds no offer of a host feature.",
+                       "write one sentence there: what the `Result:` line says, or the `Artifact` and `Status` lines.",
+                       "take them from the `Next:` line, or from the proposed fix of the diagnosis."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        # Generic: the rule names no host and no tool.
+        for name in ("desktop", "Auto-fix", "wrap_up", "Claude Code", "app"):
+            with self.subTest(name=name):
+                self.assertNotRegex(text, r"\b%s\b" % re.escape(name))
+
+    def test_failure_example(self):
+        examples = self.part("## Examples")
+        failure = examples.split("Setup stopped on failing checks (a failure stop): the diagnosis as a markdown "
+                                 "list, then the block:\n\n", 1)[1]
+        diagnosis, block = failure.split("```text\n", 1)
+        self.assertEqual(diagnosis.strip().splitlines(), [
+            "- `ruff check`: 4 errors in `.claude/loom-statusline.py` (`EXE001`, `PLW1510`, `S110`, `BLE001`).",
+            "- Cause: the project has no ruff config; the ruff defaults flag the status line script.",
+            "- Proposed fix: add `extend-exclude = [\".claude\"]` under `[tool.ruff]` in `pyproject.toml`.",
+        ])
+        self.assertEqual(block.split("```", 1)[0].splitlines(), [
+            "Result: checks fail on chore/1-loom-setup; nothing committed",
+            "Labels: 11 created",
+            "Next: fix the failures, then /loom:setup",
+        ])
+        self.assertEqual(block.split("```", 1)[1].strip(), "", "the failure example is the last one")
+
+    def test_setup_checks_fail(self):
+        step = split_frontmatter(skill_md("setup"))[1].split("## 8. Checks", 1)[1].split("\n## ", 1)[0]
+        for needle in ("- Fail: stop. Do not commit. Do not apply a fix.",
+                       "Write the diagnosis of `final-answer.md` before the block: the key failure lines, the cause "
+                       "when the output shows it, and the fix you propose.",
+                       "`Result: checks fail on <branch>; nothing committed`",
+                       "the [`Labels:` line](#10-final-message) of step 10",
+                       "`Next: fix the failures, then /loom:setup`", "A re-run continues on this branch."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step)
+        self.assertNotIn("Show the key failure lines", step)
+        self.assertNotIn("<the key lines>", step)
+
+    def test_setup_labels_line(self):
+        body = split_frontmatter(skill_md("setup"))[1]
+        final = body.split("## 10. Final message", 1)[1].split("\n---\n", 1)[0]
+        for needle in ("add `Labels: <count> created`, or `Labels: skipped` when the user dropped them, after "
+                       "`Result:`. No label names.",
+                       "The line appears once: in the final message of this run, also when that message is a stop "
+                       "after step 4 (for example a failed `gh issue create` in step 5, or failing checks in step 8).",
+                       "A re-run does not repeat the line."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, final)
+        onboarding = reference("setup", "onboarding.md").split("### Final message", 1)[1]
+        self.assertIn("`Labels: <count> created`, or `Labels: skipped`, when the plan of this run listed labels. "
+                      "No label names.", onboarding)
+        for text in (body, reference("setup", "onboarding.md")):
+            self.assertNotIn("<created labels", text)
+
+    def test_private_repository_warning_only_in_a_finished_run(self):
+        body = split_frontmatter(skill_md("setup"))[1]
+        start = body.split("### Start from `<main>`", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("Say so in a `Warning:` line only in the final message of a finished run: step 10, or the final "
+                      "message of the kickoff in `onboarding.md`. Never on a stop: `/loom:finish-task` warns when "
+                      "the ruleset is not available.", start)
+        final = body.split("## 10. Final message", 1)[1].split("\n---\n", 1)[0]
+        self.assertIn("Only this message and the final message of the kickoff have it.", final)
+        onboarding = reference("setup", "onboarding.md").split("### Final message", 1)[1]
+        self.assertIn("Only this final message has it, never a stop.", onboarding)
+        # finish-task keeps its own warning when the ruleset is not available.
+        self.assertIn("`Warning: ruleset not available; only the loom guard hook protects <main>`", skill_md("finish-task"))
+
+    def test_no_failure_lines_in_the_block(self):
+        """No stop puts failure output into the block; the diagnosis carries it (LOOM_SPEC.md 7.4)."""
+        for path in glob.glob(os.path.join(SKILLS_DIR, "**", "*.md"), recursive=True):
+            text = read(path)
+            rel = os.path.relpath(path, SKILLS_DIR)
+            for needle in ("<the key lines>", "<the key failure lines>", "Show its output", "stop with its output",
+                           "stop with the error output", "Show the key failure lines"):
+                with self.subTest(file=rel, needle=needle):
+                    self.assertNotIn(needle, text)
+        # The argument of a Next line stays: it is the input of /loom:iterate.
+        self.assertIn("`Next: /loom:iterate <the failing check and its key lines>`", skill_md("describe-pr"))
+        self.assertIn("This stop has no diagnosis: the failing check and its key lines are the argument of the "
+                      "`Next:` line (one fact, one place, `final-answer.md`).", skill_md("describe-pr"))
+
+    def test_screens_checks_fail_after_the_landing(self):
+        step = skill_md("screens").split("3. **Checks.**", 1)[1].split("\n4. ", 1)[0]
+        for needle in ("Write the diagnosis of `final-answer.md` before the block",
+                       "do not apply it", "`Result: checks fail after the landing; nothing committed`",
+                       "`Next: fix the drafts (<task dir>/DESIGN.md or the screen drafts), then /loom:screens approve`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step)
+
+    def test_blocked_phase_reason_is_one_line(self):
+        loop = shared("implementation-loop.md")
+        self.assertIn("with the reason `checks.check fails: <one summary line>`: the tool, the count, the file, and "
+                      "the rule codes", loop)
+        results = loop.split("## Results", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("The final message writes the diagnosis of the shared `final-answer.md` before the block when "
+                      "one line cannot carry the facts", results)
+        self.assertIn("The `Status:` line keeps the one-line reason, and the diagnosis does not repeat it.", results)
+        self.assertIn("The reason is a one-line summary of the problem; the Expected / Found / Why it matters detail "
+                      "goes to the diagnosis of the final message", loop)
+        self.assertNotIn("with that problem as the reason", loop)
+        for name in ("implement", "iterate"):
+            with self.subTest(skill=name):
+                self.assertIn("`<reason>` is the one line of the `Reason:` entry", skill_md(name))
+                self.assertIn("The key failure lines or the open problem go to the diagnosis of `final-answer.md`, "
+                              "before the block (\"Results\" in `implementation-loop.md`).", skill_md(name))
+        self.assertIn("put its key lines into the diagnosis of `final-answer.md`, and end the `Result:` line after "
+                      "`failed`.", reference("setup", "onboarding.md"))
+        self.assertIn("into the diagnosis of the shared `final-answer.md`", shared("git-flow.md"))
+
+    def test_skill_lines_come_after_result(self):
+        self.assertIn("Lines that a skill names itself (for example `Labels:` of `setup`, `Issues:` and the Prioritize "
+                      "lines of `backlog`, `Docs:` of `describe-pr`, or `Screens:` of `screens`) come right after the "
+                      "`Result:` line, in the order of the skill, before the optional lines below.", self.final())
+
+    def test_backlog_prioritize_lines(self):
+        body = split_frontmatter(skill_md("backlog"))[1]
+        final = body.split("## 4. Final message", 1)[1]
+        block = re.search(r"```text\n(.*?)```", final, re.DOTALL).group(1).splitlines()
+        self.assertEqual([l.split(":", 1)[0] for l in block],
+                         ["Result", "Issues", "Recommended", "Alternative", "Blocked", "Stale", "Warning", "Next"])
+        for needle in ("Recommended: #<k>: <reason>", "Alternative: #<m>: <reason>", "Blocked: #<k> by #<j>",
+                       "Stale: #<k>: <why>"):
+            with self.subTest(line=needle):
+                self.assertIn(needle, block)
+        for needle in ("appear only on a run that answered [Prioritize](#prioritize), in this order after `Result:` "
+                       "and `Issues:`. Leave out a line with nothing to say.",
+                       "`Alternative:`: at most 2 lines",
+                       "`Result:` names what Prioritize read, not the recommendation: `Result: priorities of <count> "
+                       "open issues`. The `Recommended:` line names the issue (one fact, one place).",
+                       "When you only discussed and created nothing, write `Result: no changes`."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, final)
+        self.assertNotIn("the recommendation, or the vision update", final)
+        prioritize = body.split("## Prioritize", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("5. Write the answer into the lines `Recommended:`, `Alternative:`, `Blocked:`, and `Stale:` of "
+                      "the [final message](#4-final-message).", prioritize)
+        spec = spec_section("### 9.2 `backlog`", "### 9.3")
+        self.assertIn("`Recommended: #<k>: <reason>`, at most two `Alternative: #<m>: <reason>`, `Blocked: #<k> by "
+                      "#<j>` (one line per blocked issue), and `Stale: #<k>: <why>`", spec)
+        self.assertIn("`Result: priorities of <count> open issues`", spec)
+
+    def test_backlog_active_task_line(self):
+        body = split_frontmatter(skill_md("backlog"))[1]
+        row = next(l for l in body.splitlines() if l.startswith("| `task` is set and not archived"))
+        self.assertIn("When the first message of this run is a question, say it there, in one line: `Task "
+                      "#<task.number> is active on <branch>; new issues do not change it.`", row)
+        self.assertIn("When the first message is the final message, add `Warning: task #<task.number> is active on "
+                      "<branch>; new issues do not change it` to its block instead.", row)
+        final = body.split("## 4. Final message", 1)[1]
+        self.assertIn("or when the user wants to start another issue. Write it once.", final)
+        self.assertNotIn("is still active", body)
+        self.assertIn("it says so in a `Warning:` line of the block", spec_section("### 9.2 `backlog`", "### 9.3"))
+
+    def test_next_names_the_place_of_the_description(self):
+        self.assertIn("name what the user should describe in the argument of the `Next:` line, e.g. "
+                      "`Next: /loom:iterate <describe the failing step>`.", skill_md("next"))
+        self.assertNotIn("say what the user should describe", skill_md("next"))
+
+    def test_new_texts_name_no_eval_model(self):
+        """The shape of a last message depends on the model; the new texts name no eval model or rate."""
+        for text in (self.final(), self.spec74(), spec_section("### 20.2 Evals", "### 20.3").split(
+                "  - The shape of the last message (§7.4)", 1)[1].split("\n  - `research-full`", 1)[0]):
+            for word in ("haiku", "one run in four", "runs per case"):
+                with self.subTest(word=word):
+                    self.assertNotIn(word, text)
+
+    def test_point_of_use_sentence(self):
+        """Every skill repeats one sentence where it names its final message (LOOM_SPEC.md 7.4)."""
+        for path in skill_dirs():
+            name = os.path.basename(path)
+            with self.subTest(skill=name):
+                self.assertIn(FINAL_SENTENCE, skill_md(name))
+        # Setup and screens also name it at their stop tables; onboarding at the kickoff message.
+        for name in ("setup", "screens"):
+            with self.subTest(stops=name):
+                self.assertGreaterEqual(skill_md(name).count(FINAL_SENTENCE), 2)
+        self.assertIn(FINAL_SENTENCE, reference("setup", "onboarding.md"))
+        self.assertIn("### The final message (all sections)\n\nEvery section ends in the `final-answer.md` format. "
+                      + FINAL_SENTENCE, skill_md("iterate"))
+        self.assertIn(FINAL_SENTENCE, self.spec74())
+        # No other wording of the same rule in the skills.
+        for path in glob.glob(os.path.join(SKILLS_DIR, "**", "*.md"), recursive=True):
+            with self.subTest(file=os.path.relpath(path, SKILLS_DIR)):
+                self.assertNotIn("no sentence before the block", read(path).replace(FINAL_SENTENCE, ""))
+
+    def test_before_and_after_the_block(self):
+        text = self.part("## Before and after the block")
+        for needle in ("- An opening sentence that recaps the run. The `Status:` or `Result:` line already says it.",
+                       "- A closing section after `Next:`: choices, notes, or offers. A choice or a note that the user "
+                       "must know is a `Warning:` line. Everything else is in the artifact (for `screens`: the "
+                       "Decisions of the brief).", "Bad:", "Good:"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        self.assertLess(text.index("Bad:"), text.index("Good:"))
+        drafts = skill_md("screens").split("**The drafts**", 1)[1].split("**The landing:**", 1)[0]
+        self.assertIn("A choice of this run that the user must know is a `Warning:` line. The other choices are in "
+                      "the Decisions of the brief.", drafts)
+        spec = self.spec74()
+        self.assertIn("**Before and after the block.** Two habits break the format: an opening sentence that recaps "
+                      "the run, and a closing section after `Next:` (choices, notes, offers).", spec)
+
+    def test_settings_refusal_template_is_split(self):
+        """The diff of a refused settings change is its own block between two text blocks (final-answer.md)."""
+        loop = shared("implementation-loop.md")
+        template = loop.split("````markdown\n", 1)[1].split("````", 1)[0]
+        lines = [l.strip() for l in template.splitlines() if l.strip()]
+        self.assertEqual(lines[:3], ["```text", SETTINGS_RESULT, "```"])
+        self.assertEqual(lines[3:6], ["```diff", "<the diff block>", "```"])
+        self.assertEqual(lines[6], "```text")
+        self.assertTrue(lines[7].startswith(SETTINGS_NEXT))
+        self.assertEqual(lines[8:], ["```"])
+        self.assertIn("The `diff` is its own code block between the two `text` blocks", loop)
+        self.assertIn("The `Manual verification:` steps of done phases stay in the first `text` block, after "
+                      "`Result:`.", loop)
+
+    def test_spec_agrees(self):
+        spec = self.spec74()
+        for needle in ("**The last message is the format block,** written as one `text` code block. Nothing comes "
+                       "after the `Next:` line.",
+                       "A stop on a precondition that comes from the state (an artifact is not approved, a task is "
+                       "active, the working tree is dirty) has no diagnosis.",
+                       "a markdown list of at most 6 items before the block, one item per line",
+                       "Neither has a stop whose `Next:` line carries the failure as the argument of a command",
+                       "a failure stop adds no list of finished steps. It has only the lines that the format or the "
+                       "skill's own text names",
+                       "a `Result:` text that a skill gives stays complete",
+                       "is a `Warning:` line of the block, unless the skill names another place.",
+                       "The skill does not apply the fix. Its stop rule still holds.",
+                       "**`Result:` is short:** at most 20 words after `Result:`.",
+                       "**One fact, one place.** A fact that is in the diagnosis, the `Result:` line, a `Warning:` "
+                       "line, or the `Next:` line appears in no other of them.",
+                       "**The host's own layer.**",
+                       "The last message does not open with the recap sentences and adds no host offer."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, spec)
+        setup = spec_section("### 9.1 `setup`", "### 9.2")
+        for needle in ("`Result: checks fail on <branch>; nothing committed`",
+                       "`Labels: <count> created`, or `Labels: skipped`", "No label names.",
+                       "only in the final message of a finished run"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, setup)
+        self.assertIn("`Result: checks fail after the landing; nothing committed`", screens_spec())
+        self.assertIn("`checks.check fails: <tool, count, file, rule codes>`", spec_section("### 9.9 `implement`",
+                                                                                           "### 9.10"))
+        evals = spec_section("### 20.2 Evals", "### 20.3")
+        for grader in ("final-message-starts-with-block", "final-message-ends-with-next"):
+            with self.subTest(grader=grader):
+                self.assertIn("`%s`" % grader, evals)
+        live = spec_section("### 24.2", "Resolved (corrections to the M9b plan")
+        self.assertIn("**The shape of the last message** (the same run, 2026-12-03, Claude desktop app, Code tab, "
+                      "Opus 5.5)", live)
+        self.assertIn("`Labels:` as a count without the label names, once, also on a stop, and the ruleset `Warning:` "
+                      "only in a finished run (§9.1)", live)
 
 
 if __name__ == "__main__":

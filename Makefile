@@ -21,6 +21,11 @@ check: test validate
 # the Evals workflow (.github/workflows/eval.yml) runs every case on a macOS runner instead.
 EVAL_MAX_COST ?= 10
 EVAL_ARGS ?=
+# A case fails when its score (the weighted mean of its graders) is below the threshold. The advisory
+# graders (weight 0.01, LOOM_SPEC.md 20.2) cannot pull a case below 0.99; any other failing grader does.
+# With --runs the case score is the mean over the runs: keep it at 8 runs or fewer, or read the lines of
+# each run, because more runs can average one failing run above the threshold.
+EVAL_THRESHOLD ?= 0.99
 # Gated tools for every case: artifact writes, git, the checks, and loom-state. The last rule
 # matches the skills' `!` injection ("<plugin root>"/bin/loom-state --json [--pr]): a skill's own
 # allowed-tools cannot widen the grants of an eval run.
@@ -48,4 +53,4 @@ endif
 endif
 	PATH="$(EVAL_PATH):$$PATH" $(CLAUDE) plugin eval . \
 		--scaffold --ablation none --no-publish --trust-plugin \
-		--max-cost-usd $(EVAL_MAX_COST) --allow-tools $(EVAL_TOOLS) $(EVAL_ARGS)
+		--max-cost-usd $(EVAL_MAX_COST) --threshold $(EVAL_THRESHOLD) --allow-tools $(EVAL_TOOLS) $(EVAL_ARGS)

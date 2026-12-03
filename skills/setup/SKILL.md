@@ -72,7 +72,7 @@ If the user switches from the fast path to the onboarding path in the plan answe
 
 ## 1. Check preconditions
 
-Take the first matching row. Stop rows end in the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`. Write nothing before this table is through.
+Take the first matching row. Stop rows end in the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block). Write nothing before this table is through.
 
 | Check | Action |
 |---|---|
@@ -121,7 +121,7 @@ Repository with commits: the precondition table left a clean working tree. A run
 
 Detection, the plan, and the setup branch then all start from an up-to-date `<main>`: a `Makefile` or workflow that exists only on another branch is never reused. An empty repository skips this section; step 4 handles it.
 
-Note `visibility` from `gh repo view`. A private repository needs a paid GitHub plan for the main branch ruleset that `/loom:finish-task` offers later; say so in a `Warning:` line of the final message.
+Note `visibility` from `gh repo view`. A private repository needs a paid GitHub plan for the main branch ruleset that `/loom:finish-task` offers later. Say so in a `Warning:` line only in the final message of a finished run: step 10, or the final message of the kickoff in `onboarding.md`. Never on a stop: `/loom:finish-task` warns when the ruleset is not available.
 
 ## 2. Detect
 
@@ -279,7 +279,7 @@ Fill in the template's stack and work directory values before you merge:
 Run `checks.check` from `loom-state --json` exactly as configured, from the git top level, as `git-flow.md` describes.
 
 - Pass: continue.
-- Fail: stop. Do not commit. Show the key failure lines. `Result: checks fail on <branch>: <the key lines>`, `Next: fix the failures, then /loom:setup` (a re-run continues on this branch).
+- Fail: stop. Do not commit. Do not apply a fix. Write the diagnosis of `final-answer.md` before the block: the key failure lines, the cause when the output shows it, and the fix you propose. Then the block: `Result: checks fail on <branch>; nothing committed`, the [`Labels:` line](#10-final-message) of step 10, and `Next: fix the failures, then /loom:setup`. A re-run continues on this branch.
 
 ## 9. Task directory and commit
 
@@ -289,7 +289,7 @@ Run `checks.check` from `loom-state --json` exactly as configured, from the git 
 4. Run `git status --porcelain --untracked-files=all`. Nothing outside `<workDir>` may be left unstaged or untracked. If something is, ask the user whether it belongs to the setup commit. Ask all questions now: steps 5 to 7 run without a question in between.
 5. Write the message to `<task dir>/commit-msg.txt`: the subject `chore(loom): set up loom (#<n>)`, a blank line, then the body `Phase 1: oneshot`.
 6. Append the in-progress entry of `log-format.md` to `<task dir>/log.md`: `## Phase 1 — in-progress`, then `Started: <today>`. Skip it if the last entry of `log.md` already is `## Phase 1 — in-progress`.
-7. Right after step 6, run `git commit -F <task dir>/commit-msg.txt`. If the commit fails, stop: `Result: setup commit failed: <the error>`, `Next: fix it, then /loom:setup` (not `/loom:next`: with the in-progress entry, `loom-state` routes to `/loom:implement`).
+7. Right after step 6, run `git commit -F <task dir>/commit-msg.txt`. If the commit fails, stop: `Result: setup commit failed: <the error>`, `Next: fix it, then /loom:setup` (not `/loom:next`: with the in-progress entry, `loom-state` routes to `/loom:implement`). When the error output has several lines (for example the output of a `pre-commit` hook), put its key lines into the diagnosis of `final-answer.md`, and end the `Result:` line after `failed`.
 8. Append the done entry of `log-format.md` to `<task dir>/log.md`:
 
    ```markdown
@@ -317,7 +317,10 @@ Warning: <one line per warning, if any>
 Next: /clear, then /loom:describe-pr
 ```
 
-- Add `Labels: <created labels, or skipped>` after `Result:` when this run created labels.
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
+- **`Labels:` line**: when the plan of this run listed labels, add `Labels: <count> created`, or `Labels: skipped` when the user dropped them, after `Result:`. No label names. The line appears once: in the final message of this run, also when that message is a stop after step 4 (for example a failed `gh issue create` in step 5, or failing checks in step 8). Labels are a change outside the repository, so a stop names them too. A re-run does not repeat the line.
+- A private repository: add the `Warning:` line about the ruleset ([Start from `<main>`](#start-from-main)). Only this message and the final message of the kickoff have it.
 - Map `next.command` as `final-answer.md` describes.
 
 ---

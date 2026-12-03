@@ -141,5 +141,7 @@ Status: <mode> mode, branch <branch>
 Next: <next.command, mapped as final-answer.md describes>
 ```
 
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
 - `Next:` comes from `next.command` and `next.clear`, mapped as `final-answer.md` describes. For a new task it is the first phase of the mode, without `/clear`: `/loom:research-questions` (full), `/loom:research` (quick), or `/loom:implement` (oneshot). After a restore, or a switch to an existing branch, the task has its own state, and the command can be any other.
 - Omit the `Open questions` line: the ticket has none.
