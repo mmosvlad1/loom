@@ -4349,6 +4349,7 @@ class ScreensSkillTest(unittest.TestCase):
         before = before_preconditions("screens")
         for path in ("${CLAUDE_SKILL_DIR}/references/brief-template.md",
                      "${CLAUDE_SKILL_DIR}/references/style-guide-template.md",
+                     "${CLAUDE_SKILL_DIR}/references/craft-rules.md",
                      "${CLAUDE_PLUGIN_ROOT}/skills/start-task/references/ticket-template.md",
                      "${CLAUDE_PLUGIN_ROOT}/skills/backlog/references/issue-format.md",
                      "${CLAUDE_PLUGIN_ROOT}/skills/implement/references/log-format.md",
@@ -4646,6 +4647,125 @@ class ScreensSkillTest(unittest.TestCase):
         feedback = section(screens_body(), "## 7. Feedback")
         self.assertIn("A decision that is settled stays settled.", feedback)
         self.assertIn("`Next: give feedback, or /loom:screens approve`", feedback)
+
+    # Craft rules and the axes of the directions (§9.14.6): the look of the drafts.
+
+    def test_craft_rules_file(self):
+        rules = reference("screens", "craft-rules.md")
+        self.assertIn("the directions of stage 2, the style guide draft of stage 3, and the screens of stage 4. "
+                      "They hold on a canvas and in local mode.", rules)
+        wins = rules.split("## What wins over these rules", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("A reference of the brief (a site, a screenshot, a brand asset, an existing UI), or a line of "
+                      "Decisions. When the user asks for a look that this file lists, draw it, and record the decision "
+                      "in Decisions.", wins)
+        self.assertIn("The landed style guide (`design.style` is `true`). These rules then apply only to what the "
+                      "task adds.", wins)
+        avoid = rules.split("## Default looks to avoid", 1)[1].split("\n## ", 1)[0]
+        items = re.findall(r"(?m)^- (.+)$", avoid)
+        for needle in ("Text filled with a gradient.", "A purple or violet gradient", "A card inside a card.",
+                       "A colored bar on one side of a rounded box.", "An icon in a rounded tile above every heading.",
+                       "A small uppercase label above a heading.", "The same space between all elements.",
+                       "Gray text on a colored surface.", "An emoji as an icon.",
+                       "A monospace font only to look technical."):
+            with self.subTest(avoid=needle):
+                self.assertTrue(any(item.startswith(needle) for item in items), needle)
+        self.assertIn("Use one only when a reference of the brief, a line of Decisions, the landed style guide, or the "
+                      "design system on a canvas asks for it", avoid)
+        self.assertIn("On a canvas: the Design type's instructions and its design system. These rules then hold only "
+                      "for what they leave open.", wins)
+        reasons = rules.split("## Choices that need a reason", 1)[1]
+        for needle in ("Inter, Roboto, Geist, or Space Grotesk",
+                       "The Direction section of the style guide names the reason for each family",
+                       "A second accent color needs a role of its own in the Colors section."):
+            with self.subTest(reason=needle):
+                self.assertIn(needle, reasons)
+        # The style guide template asks for the reason of each family; its six headings do not change.
+        template = reference("screens", "style-guide-template.md")
+        self.assertIn("Then the reason for each font family", template)
+
+    def test_craft_rules_in_the_skill(self):
+        body = screens_body()
+        self.assertIn("- `${CLAUDE_SKILL_DIR}/references/craft-rules.md` (the default looks to avoid, and what wins "
+                      "over them)", before_preconditions("screens"))
+        stages = section(body, "## 6. Stages").split("\n### ", 1)[0]
+        direction = stages.split("2. **Direction.**", 1)[1].split("\n3. **", 1)[0]
+        guide = stages.split("3. **Style guide.**", 1)[1].split("\n4. **", 1)[0]
+        self.assertIn("Each direction follows `craft-rules.md`.", direction)
+        self.assertIn("A new draft follows `craft-rules.md`: its Direction section names the reason for each font "
+                      "family.", guide)
+        self.assertIn("The copy gets a reason only for a font family that the task adds.", guide)
+        self.assertIn("loom adds only the process of this skill and `craft-rules.md`. On a canvas, `craft-rules.md` "
+                      "holds only for what these instructions and their design system leave open.",
+                      section(body, "## 2. Canvas or local mode"))
+        local = section(body, "## 9. Canvas and local mode").split("### Local mode", 1)[1].split("### ", 1)[0]
+        self.assertIn("no gradient, shadow, icon, or image beyond it. For what the style guide leaves open, follow "
+                      "`craft-rules.md`.", local)
+        # A look that the user asks for wins: section 7 keeps settled decisions, it does not reject the request.
+        self.assertNotIn("craft-rules.md", section(body, "## 7. Feedback"))
+
+    def test_directions_differ_on_three_of_five_axes(self):
+        direction = section(screens_body(), "## 6. Stages").split("2. **Direction.**", 1)[1].split("\n3. **", 1)[0]
+        for needle in ("Every direction serves the Audience of the brief and uses its References.",
+                       "The directions differ in the look, not in the users.",
+                       "**layout** (how the screen is divided, and where the main action is)",
+                       "**typography** (the families and the scale)",
+                       "**color** (the ground tone, and how the accent is used)",
+                       "**density** (how much one screen shows)", "**shape** (radii, borders, shadows)",
+                       "Any two directions differ on at least three of the five axes.",
+                       "An axis that the References fix stays the same in every direction.",
+                       "With fewer than three free axes, the directions differ on each free axis.",
+                       "For a screen with a base screen, the layout axis varies only the content area: the shell "
+                       "stays that of the base screen.",
+                       "one row per direction, one column per axis",
+                       "Stop for the choice", "Record the choice in Direction and in Decisions."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, direction)
+        spec = screens_spec()
+        spec_direction = spec.split("2. **Direction.**", 1)[1].split("\n3. **", 1)[0]
+        for needle in ("each by the craft rules (below)", "the directions differ in the look, not in the users",
+                       "The five axes: **layout**", "**typography**", "**color**", "**density**", "**shape**",
+                       "the layout axis varies only the content area: the shell stays that of the base screen",
+                       "Any two directions differ on at least three of the five axes.",
+                       "An axis that the References fix stays the same in every direction; with fewer than three free "
+                       "axes, the directions differ on each free axis.",
+                       "one row per direction and one column per axis"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec_direction)
+
+    def test_craft_rules_in_the_spec(self):
+        spec = screens_spec()
+        craft = spec.split("**Craft rules.**", 1)[1].split("\n\n**", 1)[0]
+        for needle in ("`skills/screens/references/craft-rules.md`",
+                       "the directions of stage 2, the style guide draft of stage 3, and the screens of stage 4, on a "
+                       "canvas and in local mode", "**Default looks to avoid**", "**Choices that need a reason**",
+                       "Inter, Roboto, Geist, Space Grotesk",
+                       "**What wins over them**: a reference of the brief", "and a line of Decisions",
+                       "When the user asks for a listed look, `screens` draws it and records the decision.",
+                       "the rules apply only to what the task adds"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, craft)
+        self.assertIn("A new draft follows the craft rules: its Direction section names the reason for each font "
+                      "family.", spec)
+        self.assertIn("the copy gets a reason only for a font family that the task adds", spec)
+        self.assertIn("On a canvas, the Design type's instructions and its design system win too: the rules hold only "
+                      "for what they leave open (§9.14.7).", craft)
+        self.assertIn("loom adds only the process of §9.14.6 and the craft rules, which hold on a canvas too, but only "
+                      "for what these instructions and their design system leave open.", spec)
+        self.assertIn("(the craft rules of §9.14.6 hold for what the style guide leaves open)", spec)
+        self.assertIn("the reason for each font family",
+                      spec_section("#### 9.14.2 The style guide", "#### 9.14.3"))
+        # Prompt text only: the spec does not claim a live run of it.
+        milestones = spec_section("#### 9.14.9 Implementation milestones", "#### 9.14.10")
+        self.assertIn("No live run has used it yet.", milestones)
+
+    def test_spec_and_craft_rules_list_the_same_looks(self):
+        """The avoid list of §9.14.6 holds the first sentence of each item of craft-rules.md, in order."""
+        avoid = reference("screens", "craft-rules.md").split("## Default looks to avoid", 1)[1].split("\n## ", 1)[0]
+        items = [re.split(r"(?<=\.) ", item, 1)[0].rstrip(".") for item in re.findall(r"(?m)^- (.+)$", avoid)]
+        items = [item[0].lower() + item[1:] for item in items]
+        line = screens_spec().split("- **Default looks to avoid**: ", 1)[1].split("\n", 1)[0]
+        self.assertEqual(line.rstrip(".").split("; "), items)
+        self.assertEqual(len(items), 13)
 
     def test_landing(self):
         landing = section(screens_body(), "## 8. Landing")
