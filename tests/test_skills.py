@@ -3271,6 +3271,28 @@ class OnboardingDesignTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, ref)
 
+    def test_status_line_excludes_claude_from_lint(self):
+        """The script stays unchanged; the lint or format config excludes `.claude` (§9.13.4 topic 9, §17.1)."""
+        topic = self.reference().split("### 9. Status line", 1)[1]
+        for needle in ("**The exclusion of `.claude`.**", "loom never changes the script `.claude/loom-statusline.py` "
+                       "to pass the project's lint",
+                       "The exclusion is a consequence of the answer, not part of the option text and not a question",
+                       "when the status line is chosen and a lint or format command of `checks.check` or of the "
+                       "required CI check covers `.claude/`",
+                       "Proposed Architecture shows the exclusion of `.claude` in that tool's own config as a `diff`",
+                       "from the research (questions 1, 2, and 5)",
+                       "For ruff: `.claude` in the top-level `extend-exclude` of the config that the project uses",
+                       "add to an existing list, never a second key", "nothing else in the config changes"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, topic)
+        # Topic 9 stays independent of topic 5 (Rounds): the exclusion is not in the option text.
+        self.assertNotIn("the option that adds the status line also excludes", topic)
+        spec = spec_section("#### 9.13.4 Design: the discussion", "#### 9.13.5")
+        self.assertIn("The exclusion of `.claude` is a consequence of the answer, not part of the option text", spec)
+        self.assertIn("Proposed Architecture shows the exclusion of `.claude` in that tool's own config as a `diff` "
+                      "(ruff: `.claude` in the top-level `extend-exclude`)", spec)
+        self.assertIn("loom never changes the script to pass the project's lint (§17.1)", spec)
+
     def test_hook_change_goes_into_implementation_phase_1(self):
         ref = self.reference()
         self.assertIn("a hook change goes into implementation phase 1, because its commit is the first with a `Phase` "
@@ -3430,6 +3452,18 @@ class OnboardingPlanTest(unittest.TestCase):
                 self.assertIn(needle, large)
         self.assertIn("write `loom-statusline.py` unchanged to `<task dir>/templates/loom-statusline.py`",
                       split_frontmatter(skill_md("plan"))[1])
+
+    def test_lint_exclusion_goes_with_the_status_line_script(self):
+        """The config change that excludes `.claude` lands before the script, in its phase (§9.13.5)."""
+        large = self.reference().split("**The larger template `templates/loom-statusline.py`**", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("When the design shows the exclusion of `.claude` in a lint or format config, that config "
+                      "change goes into the Changes of the same implementation phase, as a `diff`, before the copy "
+                      "of the script.", large)
+        self.assertNotIn("(topic 9)", large)  # the plan reads `03-design.md`, not the design reference
+        spec = spec_section("#### 9.13.5 Plan, implementation, and PR", "#### 9.13.6")
+        self.assertIn("When the design shows the exclusion of `.claude` in a lint or format config (§9.13.4 topic 9), "
+                      "that config change goes into the Changes of the same implementation phase, before the copy of "
+                      "the script.", spec)
 
     def test_settings_change_of_phase_1_is_applied_by_implement(self):
         """§9.13.5: phase 1 adds only the check command rules and the `statusLine`; `implement` applies them."""

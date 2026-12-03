@@ -34,6 +34,7 @@ The implementer reads only the plan and the project, never plugin files. So the 
 - **The larger template `templates/loom-statusline.py`**: it does not go into the plan text. Only when the design chose the status line:
   1. Write the content that you read at the start, unchanged, to `<task dir>/templates/loom-statusline.py` with the Write tool. Never write it from memory. If the file exists, Read it before you Write it. A change of the plan that keeps the status line keeps the existing copy.
   2. The Changes name that copy: the implementer copies `<task dir>/templates/loom-statusline.py` unchanged to `.claude/loom-statusline.py`. The task directory is inside the project, so the implementer can read it.
+  3. When the design shows the exclusion of `.claude` in a lint or format config, that config change goes into the Changes of the same implementation phase, as a `diff`, before the copy of the script.
 
 ## Settings of implementation phase 1
 

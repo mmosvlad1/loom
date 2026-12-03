@@ -148,6 +148,7 @@ Prefer what exists. For each target file, record one state: **missing**, **ident
 |---|---|
 | `.claude/loom.json` | `templates/loom.json` with `mainBranch` = `<main>` and `checks` from the recipe. With a kept CI workflow, also `"ci": { "requiredCheck": "<check name>" }` (the recipe's "Reuse an existing workflow"). Every other key stays as in the template. If the file exists, keep its values; add only missing keys. |
 | `Makefile` (python-uv) or `scripts` in `package.json` (node) | The recipe's checks entry point. Reuse existing targets and scripts. |
+| The ruff config (python-uv): `.ruff.toml`, `ruff.toml`, or `pyproject.toml` | `.claude` in the top-level `extend-exclude`, as the recipe's "Exclude `.claude` from lint and format" says. A target only when the lint tool is ruff, a lint or format command of the checks covers `.claude/`, and `.claude/loom-statusline.py` is in the project or the plan writes it. Otherwise it is no target, and [Nothing to change](#nothing-to-change) does not count it: the project does not use ruff, the user declined the status line and the script is absent, or the config already excludes `.claude`. |
 | `.github/workflows/ci.yml` | The recipe's CI template with its placeholders filled. Reuse an existing workflow if the user agrees; never rename its jobs. A reused workflow must run `checks.check`: see [Reused workflow](#reused-workflow). |
 | `.claude/settings.json` | `templates/settings.json`, merged (see [Merge settings.json](#merge-settingsjson)). |
 | `.claude/loom-statusline.py` | `templates/loom-statusline.py`, unchanged, if the user wants the status line. |
@@ -213,8 +214,8 @@ Show one plan. Then ask for confirmation once. The plan names every command that
 4. **Labels**: the missing labels, each as its `gh label create` command. Optional: the user may skip them. Create labels only after "yes".
 5. **Issue**: `gh issue create` for "Set up loom" (step 5), or the open issue you reuse, with its `gh issue edit` command when it carries the labels of the onboarding path.
 6. **Stack commands**: the recipe commands that change project files, e.g. `uv init --bare`, `uv lock`, `uv add --dev <missing tools>`, or the Node install command that writes the lock file. They run in step 7.
-7. **Files**: one line per target file: `new`, `changed`, or `unchanged`. For a new file, show its full content. For a changed file, show a `diff` block. Never write a file the plan does not show. For an ignored target, ask: commit it anyway (`git add -f -- <path>` in step 9), or keep it out of the commit.
-8. **Status line** (optional, default yes): `.claude/loom-statusline.py` and the `statusLine` setting. It shows the one-line task state of `loom-state` (its `--line` output), e.g. `#42 · full · design:in-review · 3 open Q`. Say: a project `statusLine` replaces each collaborator's personal status line in this project. If `.claude/settings.json` already has a `statusLine`, keep it unless the user chooses loom's.
+7. **Files**: one line per target file: `new`, `changed`, or `unchanged`. For a new file, show its full content. For a changed file, show a `diff` block. Never write a file the plan does not show. When the plan has the exclusion of `.claude` in the ruff config, it is a `diff` block too, also on a new project, where `uv init --bare` writes `pyproject.toml` first. For an ignored target, ask: commit it anyway (`git add -f -- <path>` in step 9), or keep it out of the commit.
+8. **Status line** (optional, default yes): `.claude/loom-statusline.py` and the `statusLine` setting. It shows the one-line task state of `loom-state` (its `--line` output), e.g. `#42 · full · design:in-review · 3 open Q`. Say: a project `statusLine` replaces each collaborator's personal status line in this project. If `.claude/settings.json` already has a `statusLine`, keep it unless the user chooses loom's. When the user declines the status line and the project has no `.claude/loom-statusline.py`, drop the exclusion of `.claude` from the Files.
 
 The user may drop or change items. Apply the answer and show the changed items again. Without "yes", stop: `Result: setup not applied; nothing changed`.
 
@@ -251,7 +252,7 @@ Run `git switch -c <branch>`. The uncommitted `.gitignore` change goes with you 
 Write the files of the plan, exactly as shown, in this order:
 
 1. `.claude/loom.json` first: `loom-state` and the hooks read it. Then run `loom-state --json`. Take `checks` and the docs paths (`docs`) from it for the rest of this run.
-2. The stack: run the confirmed recipe commands (`uv init --bare`, `uv lock`, `uv add --dev …`, or the Node install), then write the checks entry point (`Makefile` or `package.json` scripts).
+2. The stack: run the confirmed recipe commands (`uv init --bare`, `uv lock`, `uv add --dev …`, or the Node install). When the plan has the exclusion of `.claude` in the ruff config, then write it, so the checks of step 8 do not cover `.claude/`. Then write the checks entry point (`Makefile` or `package.json` scripts).
 3. `.github/workflows/ci.yml`.
 4. `.claude/settings.json` (merged) and, if confirmed, `.claude/loom-statusline.py`.
 5. The docs skeleton (by docs role), then `CLAUDE.md`.

@@ -1059,5 +1059,136 @@ class StatuslineScriptTest(RepoTestCase):
         self.assert_line(proc)
 
 
+# ---------------------------------------------------------------------------
+# `.claude/` is not project code: the project's lint and format exclude it
+# ---------------------------------------------------------------------------
+
+PYTHON_UV = os.path.join(SETUP, "references", "stacks", "python-uv.md")
+RUFF_EXCLUDE = '[tool.ruff]\nextend-exclude = [".claude"]\n'
+
+
+def recipe_exclude_rule() -> str:
+    text = read(PYTHON_UV)
+    heading = "### Exclude `.claude` from lint and format"
+    if heading not in text:
+        raise AssertionError("python-uv.md has no heading %r (renamed?)" % heading)
+    return text.split(heading, 1)[1].split("\n## ", 1)[0]
+
+
+class ClaudeDirExcludedFromLintTest(unittest.TestCase):
+    """The exclusion of `.claude` goes with the status line script (§17.1, §24.2)."""
+
+    def test_recipe_rule(self):
+        rule = recipe_exclude_rule()
+        block = re.search(r"```toml\n(.*?)```", rule, re.DOTALL).group(1)
+        self.assertEqual("\n".join(l.strip() for l in block.splitlines() if l.strip()) + "\n", RUFF_EXCLUDE)
+        for needle in ("loom never changes the status line script to pass the project's lint: setup copies "
+                       "`templates/loom-statusline.py` unchanged. The exclusion of `.claude` goes with that script.",
+                       "`.claude/loom-statusline.py` is in the project, or this run writes it",
+                       "a lint or format command of the checks covers `.claude/`",
+                       "Without the script, `.claude/` holds no Python file of loom, and setup does not touch the "
+                       "project's lint config.",
+                       "does not exclude `.claude` yet in the top-level `exclude` or `extend-exclude` (`lint.exclude` "
+                       "or `format.exclude` covers only one of the two commands)",
+                       "the plan adds `.claude` to the top-level `extend-exclude` of the ruff config that the project uses",
+                       "Take the first case that matches:",
+                       "Nothing else in the config changes. Never add a second `extend-exclude` key to a table",
+                       "The plan shows it as a `diff` block", "before the checks run. It goes into the setup commit.",
+                       "Never write config for a tool that the project does not use."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rule)
+        self.assertNotIn("whether or not the user keeps the status line", rule)
+        cases = re.findall(r"(?m)^(\d)\. (.+)$", rule)
+        self.assertEqual([n for n, _ in cases], ["1", "2", "3", "4"])
+        for (_, text), needle in zip(cases, (
+                "The config has a top-level `extend-exclude`", "`.ruff.toml` or `ruff.toml`: add the line "
+                "`extend-exclude = [\".claude\"]` at the top of the file, above the first table header",
+                "`pyproject.toml` with a `[tool.ruff]` line: add the line `extend-exclude = [\".claude\"]` right below "
+                "that line.", "`pyproject.toml` without a `[tool.ruff]` line (sub-tables such as `[tool.ruff.lint]` "
+                "do not count; also a new project after `uv init --bare`): append these two lines at the end")):
+            with self.subTest(case=needle):
+                self.assertTrue(text.startswith(needle), text)
+
+    def test_setup_lists_and_writes_it_before_the_checks(self):
+        body = read(os.path.join(SETUP, "SKILL.md"))
+        targets = body.split("### Existing files", 1)[1].split("\n### ", 1)[0]
+        row = [l for l in targets.splitlines() if l.startswith("| The ruff config (python-uv)")]
+        self.assertEqual(len(row), 1)
+        for needle in ("`.claude` in the top-level `extend-exclude`",
+                       "A target only when the lint tool is ruff, a lint or format command of the checks covers "
+                       "`.claude/`, and `.claude/loom-statusline.py` is in the project or the plan writes it.",
+                       "Otherwise it is no target, and [Nothing to change](#nothing-to-change) does not count it: the "
+                       "project does not use ruff, the user declined the status line and the script is absent, or the "
+                       "config already excludes `.claude`."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, row[0])
+        self.assertIn("\n### Nothing to change\n", body)  # the anchor of the row's link
+        plan = body.split("## 3. Plan and confirm", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("When the plan has the exclusion of `.claude` in the ruff config, it is a `diff` block too", plan)
+        self.assertIn("When the user declines the status line and the project has no `.claude/loom-statusline.py`, "
+                      "drop the exclusion of `.claude` from the Files.", plan)
+        write_files = body.split("## 7. Write the files", 1)[1].split("\n## 8. Checks", 1)[0]
+        stack = re.search(r"(?m)^2\. The stack: (.+)$", write_files).group(1)
+        exclude = stack.index("When the plan has the exclusion of `.claude` in the ruff config, then write it")
+        self.assertLess(stack.index("run the confirmed recipe commands"), exclude)
+        self.assertLess(exclude, stack.index("Then write the checks entry point"))
+
+    def test_spec_agrees(self):
+        section = spec_section("### 17.1 Single entry point", "### 17.2 CI workflow")
+        for needle in ("**`.claude/` is not project code.**", "loom never changes `.claude/loom-statusline.py` to "
+                       "pass a project's lint", "**the exclusion goes with the status line script.**",
+                       "Without the script, `.claude/` holds no Python file of loom, and loom does not touch the "
+                       "project's lint config",
+                       "the top-level `extend-exclude` of the ruff config that the project uses",
+                       "the first that matches wins", "above the first table header",
+                       "setup never writes config for a tool that the project does not use",
+                       "a lint or format command of `checks.check` or of the required CI check covers `.claude/`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, section)
+        self.assertNotIn("whether or not the user keeps the status line", read(SPEC))
+        setup = spec_section("### 9.1 `setup`", "### 9.2 `backlog`")
+        self.assertIn("python-uv with the status line script: `.claude` in the top-level `extend-exclude` of the "
+                      "ruff config, before the checks run (§17.1)", setup)
+        self.assertIn("with the script, the project's lint and format exclude `.claude/` (§17.1)", spec_19_3())
+        facts = spec_section("### 24.2 To verify", "Resolved (corrections to the M9b plan")
+        for needle in ("ruff 0.17.6", "`EXE001`, `PLW1510`, `S110`, `BLE001`", "`ruff format --check .` also fails",
+                       "`extend-exclude = [\".claude\"]`", "makes both commands exit 2 (TOML parse error)"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, facts)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not on PATH: the ruff run on the status line script is skipped")
+    def test_ruff_passes_with_the_script_in_place(self):
+        """The four cases of the recipe, each with the template script in `.claude/`."""
+        project = '[project]\nname = "demo"\nversion = "0.1.0"\nrequires-python = ">=3.9"\ndependencies = []\n'
+        lint = '[lint]\nselect = ["E", "F"]\n'
+        cases = {
+            "1: existing top-level list": {"ruff.toml": 'extend-exclude = ["build", ".claude"]\n\n' + lint},
+            "2: ruff.toml, key above the first header": {"ruff.toml": 'extend-exclude = [".claude"]\n'
+                                                         'line-length = 100\n\n' + lint},
+            "3: right below [tool.ruff]": {"pyproject.toml": project + '\n[tool.ruff]\nextend-exclude = [".claude"]\n'
+                                           'line-length = 100\n\n[tool.ruff.lint]\nselect = ["E", "F"]\n'},
+            "4: only sub-tables, two lines appended": {"pyproject.toml": project + '\n[tool.ruff.lint]\n'
+                                                       'select = ["E", "F"]\n\n' + RUFF_EXCLUDE},
+            "4: new project after uv init --bare": {"pyproject.toml": project + "\n" + RUFF_EXCLUDE},
+        }
+        ruff = shutil.which("ruff")
+        # The negative control: without the exclusion both commands fail on the script, so the cases test something.
+        cases["control: no exclusion"] = {"pyproject.toml": project}
+        for name, files in cases.items():
+            expected = 1 if name.startswith("control") else 0
+            tmp = tempfile.mkdtemp(prefix="loom-ruff-")
+            self.addCleanup(shutil.rmtree, tmp, True)
+            os.makedirs(os.path.join(tmp, ".claude"))
+            shutil.copy(os.path.join(TEMPLATES, "loom-statusline.py"), os.path.join(tmp, ".claude", "loom-statusline.py"))
+            files.setdefault("pyproject.toml", project)
+            for rel, text in files.items():
+                write(os.path.join(tmp, rel), text)
+            for args in (["check", "--no-cache", "."], ["format", "--check", "--no-cache", "."]):
+                with self.subTest(case=name, command=" ".join(args)):
+                    proc = subprocess.run([ruff] + args, cwd=tmp, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, universal_newlines=True)
+                    self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
