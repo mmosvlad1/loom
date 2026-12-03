@@ -175,4 +175,4 @@ On the onboarding task, also follow `onboarding.md`:
 - Check that `loom-state` parses the plan: run `loom-state --json`. `implementation.total` must equal the number of `## Phase <N>:` sections, and `implementation.planParseError` must be `false`. Fix the plan if not.
 - Set `status: in-review` and `updated` to today.
 - Run `loom-state --json` again and compute the `Next:` line as `final-answer.md` describes.
-- End with the `final-answer.md` format and nothing else. Write `Open questions` with the round if a round is open, e.g. `2 (round 1)`. Add the `Warning:` lines from step 1.
+- End with the `final-answer.md` format. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block). Write `Open questions` with the round if a round is open, e.g. `2 (round 1)`. Add the `Warning:` lines from step 1.

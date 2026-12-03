@@ -48,7 +48,8 @@ SHARED_SECTIONS = {
         "## When a visual earns its place", "## File trees", "## Diff blocks", "## New shapes",
     ],
     "writing-style.md": ["## Rules", "## Where the rules apply", "## Glossary"],
-    "final-answer.md": ["## Format", "## Fields", "## Rules", "## Examples"],
+    "final-answer.md": ["## Format", "## Fields", "## Diagnosis", "## Rules", "## Before and after the block", "## Host summary",
+                        "## Examples"],
     "git-flow.md": [
         "## What needs confirmation", "## Checks", "## Commits", "### Subject", "### Body", "### Staging",
         "## Rebase", "## Push",

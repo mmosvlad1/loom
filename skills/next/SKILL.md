@@ -77,7 +77,9 @@ Result: <next.reason>
 Next: <next.command>
 ```
 
-The session is already fresh, so write the command without `/clear, then`. For `/loom:iterate <answers>`, add an example (`/loom:iterate 1a, 2b`); for `/loom:iterate <fix>` or `<feedback>`, say what the user should describe.
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
+The session is already fresh, so write the command without `/clear, then`. For `/loom:iterate <answers>`, add an example (`/loom:iterate 1a, 2b`); for `/loom:iterate <fix>` or `<feedback>`, name what the user should describe in the argument of the `Next:` line, e.g. `Next: /loom:iterate <describe the failing step>`.
 
 ### Run a phase
 

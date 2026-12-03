@@ -140,4 +140,4 @@ This rule is checked by an eval.
 
 - Set `status: in-review` and `updated` to today.
 - Run `loom-state --json` and compute the `Next:` line as `final-answer.md` describes.
-- End with the `final-answer.md` format and nothing else. Write `Open questions` with the round, e.g. `3 (round 1 of ~5)`. Add the `Warning:` lines from step 1.
+- End with the `final-answer.md` format. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block). Write `Open questions` with the round, e.g. `3 (round 1 of ~5)`. Add the `Warning:` lines from step 1.

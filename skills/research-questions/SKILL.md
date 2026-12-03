@@ -111,4 +111,4 @@ When the ticket has a `## Screens` section, add one descriptive question: which 
 - Check the questions again against the rule above. Rewrite any question that names the goal of the task.
 - Set `status: in-review` and `updated` to today.
 - Run `loom-state --json` and compute the `Next:` line as `final-answer.md` describes.
-- End with the `final-answer.md` format and nothing else. `Open questions` is `0` for this artifact.
+- End with the `final-answer.md` format. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block). `Open questions` is `0` for this artifact.

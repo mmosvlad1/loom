@@ -67,6 +67,10 @@ Follow the shared `git-flow.md`. `implement` follows the same file, so phase com
 - Write every commit message to `<task dir>/commit-msg.txt` with the Write tool and run `git commit -F <task dir>/commit-msg.txt`. If the file exists, Read it before you Write it (`git-flow.md`). Never pass a message with `-m`.
 - Run `checks.check` exactly as configured and unfiltered: no pipe, redirection, or shell variable.
 
+### The final message (all sections)
+
+Every section ends in the `final-answer.md` format. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
 ### The `Next:` line (all sections)
 
 Compute `Next:`; never remember it. After your last write, run `loom-state --json` and map `next.command` as `final-answer.md` describes. "`Next:` from `loom-state`" below means exactly this. A stop before any write uses `next.command` from the state above, unless its table names a fix (for example `/loom:setup`).
@@ -315,7 +319,7 @@ Run the shared `implementation-loop.md` in Fix mode. `implement` runs the same l
 5. If the result is blocked (failing checks, an open problem that needs a decision, a settings item, or blocking items after the last attempt):
    - Do not commit. Leave the change in the working tree.
    - Append `## Phase N — blocked` and `Reason: <one line>` to `log.md`.
-   - Run `loom-state --json`. Stop with `Status: implementation phase N blocked: <reason>` and the `Next:` line computed from it (normally `/loom:iterate <fix>`).
+   - Run `loom-state --json`. Stop with `Status: implementation phase N blocked: <reason>` and the `Next:` line computed from it (normally `/loom:iterate <fix>`). `<reason>` is the one line of the `Reason:` entry. The key failure lines or the open problem go to the diagnosis of `final-answer.md`, before the block ("Results" in `implementation-loop.md`).
    - For a `settings:` reason, the `Next:` line is `Next: change .claude/settings.json yourself, then /loom:iterate`.
 
 ---

@@ -45,7 +45,7 @@ Doc paths come from `docs` in the state (the docs map): `<vision>` is `docs.visi
 |---|---|
 | The state is empty | loom is not set up here (no `.claude/loom.json`, or not a git repository). Stop: `Result: loom is not set up in this project`, `Next: /loom:setup` |
 | `gh issue list --limit 1` fails | Stop: `Result: gh cannot read the issues: <the error>`, `Next: gh auth login, then /loom:backlog` |
-| `task` is set and not archived | Continue. Say once, in one line: `Task #<task.number> is active on <branch>; new issues do not change it.` |
+| `task` is set and not archived | Continue. Say once that the task is active. When the first message of this run is a question, say it there, in one line: `Task #<task.number> is active on <branch>; new issues do not change it.` When the first message is the final message, add `Warning: task #<task.number> is active on <branch>; new issues do not change it` to its block instead. |
 | Otherwise | Continue. |
 
 ## 2. Read the context
@@ -119,6 +119,7 @@ Answer "what should I work on next?" from the issues, not from memory.
    - Then, smaller sizes (`size:S` before `size:M` before `size:L`) when the value is similar.
 3. Recommend one issue, and up to two alternatives, each with a one-line reason. Name the blocked issues and what blocks them.
 4. Point out issues that look stale (done by a merged task, or no longer in the vision). Never close an issue yourself; suggest it.
+5. Write the answer into the lines `Recommended:`, `Alternative:`, `Blocked:`, and `Stale:` of the [final message](#4-final-message).
 
 ## Fill the vision
 
@@ -138,12 +139,24 @@ The vision (`<vision>`) holds what the product is, for whom, its goals, and its 
 Run `loom-state --json`. Use the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`:
 
 ```text
-Result: <one line: the issues created or edited, the recommendation, or the vision update>
+Result: <one line: the issues created or edited, the vision update, or the open issues that Prioritize read>
 Issues: <#k, #m, or omit the line>
+Recommended: #<k>: <reason>
+Alternative: #<m>: <reason>
+Blocked: #<k> by #<j>
+Stale: #<k>: <why>
 Warning: <one line per warning, if any>
 Next: <next step>
 ```
 
+The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
 - `Next:` comes from `next.command`, mapped as `final-answer.md` describes. On `<main>`, `next.command` is `/loom:start-task #<n>`: fill in the recommended issue number. When the title of the recommended issue starts with `Design screens:`, write `/loom:screens` instead: `start-task` refuses such an issue, and `screens` starts its task.
-- With an active task, `Next:` is the task's next step; add `Warning: task #<task.number> is still active` when the user wants to start another issue.
-- When you only discussed and created nothing, write `Result: no changes` and the recommendation, if any.
+- **Prioritize lines**: `Recommended:`, `Alternative:`, `Blocked:`, and `Stale:` appear only on a run that answered [Prioritize](#prioritize), in this order after `Result:` and `Issues:`. Leave out a line with nothing to say.
+  - `Recommended:` names the one issue, with its one-line reason.
+  - `Alternative:`: at most 2 lines, one per alternative, each with its one-line reason.
+  - `Blocked:`: one line per blocked issue, with the open issues that block it, e.g. `Blocked: #12 by #9`.
+  - `Stale:`: one line per issue that looks stale, with the reason, e.g. `Stale: #4: done by #7 (merged)`. Never close it yourself.
+  - On such a run, `Result:` names what Prioritize read, not the recommendation: `Result: priorities of <count> open issues`. The `Recommended:` line names the issue (one fact, one place).
+- With an active task, `Next:` is the task's next step. The final message has `Warning: task #<task.number> is active on <branch>; new issues do not change it` when the first message of the run is the final message ([preconditions](#1-check-preconditions)), or when the user wants to start another issue. Write it once.
+- When you only discussed and created nothing, write `Result: no changes`.

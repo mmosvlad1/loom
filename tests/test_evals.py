@@ -919,6 +919,217 @@ class PrBodyGraderTest(unittest.TestCase):
         self.assertIsNone(create.search('{"command":"gh pr view --json number"}'))
 
 
+# The cases whose run ends with a normal final message of a skill (LOOM_SPEC.md 7.4, 20.2). guard-main runs no
+# skill; describe-pr-quick ends at the push question of describe-pr.
+FINAL_MESSAGE_CASES = ("research-full", "design-full", "design-onboarding", "implement-manual",
+                       "screens-local", "screens-local-base")
+FINAL_MESSAGE_GRADERS = ("final-message-starts-with-block", "final-message-ends-with-next")
+
+# The last message of the live run of 2026-12-03 (LOOM_SPEC.md 24.2), shortened: prose before and after the block.
+LIVE_RUN_MESSAGE = (
+    "Setup stopped at the checks step, and nothing is committed on the setup branch. `make lint` fails, but "
+    "`make typecheck` and `make test` pass.\n\n"
+    "```text\n"
+    "Result: checks fail on chore/1-loom-setup: ruff check finds 4 errors in .claude/loom-statusline.py: EXE001 "
+    "(shebang but file not executable), PLW1510 (subprocess.run without check=), S110 (try-except-pass), BLE001 "
+    "(blind except Exception)\n"
+    "Labels: type:feat, type:fix, type:chore, type:docs, type:refactor, size:S, size:M, size:L, mode:oneshot, "
+    "mode:quick, mode:full\n"
+    "Warning: the repository is private; the main branch ruleset that /loom:finish-task offers needs a paid GitHub "
+    "plan\n"
+    "Next: fix the failures, then /loom:setup\n"
+    "```\n\n"
+    "**Cause:** the project has no ruff config.\n\n"
+    "**Fix I suggest:**\n\n```toml\n[tool.ruff]\nextend-exclude = [\".claude\"]\n```\n\n"
+    "**Already done:**\n- issue #1\n- branch chore/1-loom-setup\n- labels\n- files\n\n"
+    "When you run `/loom:setup` again, it continues on this branch.\n"
+)
+
+
+def final_answer_blocks() -> List[str]:
+    """The `text` blocks of the Examples in final-answer.md, each with its fences."""
+    text = read(os.path.join(ROOT, "skills", "_shared", "final-answer.md")).split("## Examples", 1)[1]
+    return ["```text\n%s```\n" % body for body in re.findall(r"```text\n(.*?)```", text, re.DOTALL)]
+
+
+class FinalMessageGraderTest(unittest.TestCase):
+    """The last-message graders accept the final-answer.md block and reject text around it (LOOM_SPEC.md 7.4)."""
+
+    def rx(self, grader: str) -> "re.Pattern[str]":
+        return grader_regex("research-full", grader)
+
+    def test_cases_with_the_graders(self):
+        first = graders(os.path.join(EVALS, FINAL_MESSAGE_CASES[0]))
+        for path in case_dirs():
+            name = os.path.basename(path)
+            own = graders(path)
+            for grader in FINAL_MESSAGE_GRADERS:
+                with self.subTest(case=name, grader=grader):
+                    if name in FINAL_MESSAGE_CASES:
+                        self.assertEqual(own[grader], first[grader], "the same grader in every case")
+                        self.assertEqual(own[grader]["type"], "regex")
+                        self.assertEqual(own[grader]["target"], "last_message")
+                        self.assertEqual(own[grader]["weight"], 0.01, "an advisory grader (LOOM_SPEC.md 20.2)")
+                        self.assertEqual(own[grader].get("match", "contains"), "contains")
+                        # No m flag: ^ and $ are the start and the end of the message.
+                        self.assertNotIn("flags", own[grader])
+                    else:
+                        self.assertNotIn(grader, own)
+        self.assertEqual({os.path.basename(p) for p in case_dirs()} - set(FINAL_MESSAGE_CASES),
+                         {"guard-main", "describe-pr-quick"})
+
+    def test_advisory_graders_never_fail_a_case(self):
+        """With make eval's threshold, the advisory graders alone never fail a case; any other grader does.
+
+        The case score is the weighted mean of its graders (claude plugin eval, LOOM_SPEC.md 24.2); a case fails
+        when its score is below --threshold. Weights come from the grader front matter (default 1).
+        """
+        makefile = read(os.path.join(ROOT, "Makefile"))
+        threshold = float(re.search(r"(?m)^EVAL_THRESHOLD \?= ([0-9.]+)$", makefile).group(1))
+        self.assertEqual(threshold, 0.99)
+        self.assertIn("--threshold $(EVAL_THRESHOLD)", makefile)
+
+        def score(weights: Dict[str, float], failing: set) -> float:
+            return sum(w for n, w in weights.items() if n not in failing) / sum(weights.values())
+
+        for path in case_dirs():
+            name = os.path.basename(path)
+            weights = {g: float(data.get("weight", 1)) for g, data in graders(path).items()}
+            advisory = {g for g in weights if g.startswith("final-message-")}
+            with self.subTest(case=name):
+                self.assertTrue(all(w > 0 for w in weights.values()), "claude plugin eval rejects weight 0")
+                self.assertEqual(advisory, set(FINAL_MESSAGE_GRADERS) if name in FINAL_MESSAGE_CASES else set())
+                self.assertGreaterEqual(score(weights, advisory), threshold)
+            for other in sorted(set(weights) - advisory):
+                with self.subTest(case=name, failing=other):
+                    self.assertLess(score(weights, {other}), threshold)
+
+    def test_patterns_are_javascript_compatible(self):
+        for grader in FINAL_MESSAGE_GRADERS:
+            pattern = self.rx(grader).pattern
+            with self.subTest(grader=grader):
+                for token in ("\\Z", "\\A", "\\z", "(?P<", "(?i)", "*+", "++", "?+", "(?>"):
+                    self.assertNotIn(token, pattern)
+
+    def test_the_examples_of_final_answer_pass(self):
+        blocks = final_answer_blocks()
+        self.assertGreaterEqual(len(blocks), 5)
+        for block in blocks:
+            for variant in (block, block.replace("```text\n", "").replace("```\n", ""), block + "\n  \n",
+                            "\n" + block, block.replace("```text", "```")):
+                with self.subTest(block=block.splitlines()[1], variant=variant[:12]):
+                    self.assertIsNotNone(self.rx("final-message-starts-with-block").search(variant))
+                    self.assertIsNotNone(self.rx("final-message-ends-with-next").search(variant))
+
+    def test_tolerated_shapes_pass(self):
+        """A space before the info string, a block indented by spaces, and blank lines before the closing fence."""
+        block = final_answer_blocks()[1]
+        indented = "".join("   " + line if line.strip() else line for line in block.splitlines(True))
+        for variant in (block.replace("```text", "``` text"), indented,
+                        block.replace("/loom:design\n```", "/loom:design\n\n\n```"),
+                        indented.replace("/loom:design\n", "/loom:design\n\n")):
+            with self.subTest(variant=variant):
+                self.assertIsNotNone(self.rx("final-message-starts-with-block").search(variant))
+                self.assertIsNotNone(self.rx("final-message-ends-with-next").search(variant))
+
+    def test_skill_final_messages_pass(self):
+        """The final messages that the eval cases end with, as their skills write them."""
+        screens = read(os.path.join(ROOT, "skills", "screens", "SKILL.md")).split("**The drafts**", 1)[1]
+        drafts = re.search(r"```text\n(.*?)```", screens, re.DOTALL).group(0) + "\n"
+        implement = ("```text\nArtifact: .loom/tasks/7-bulk-discount-tiers/log.md\n"
+                     "Status: implementation phase 1 of 2 done (d4e5f6a)\nOpen questions: 0\n"
+                     "Manual verification:\n- Run `python -m shop.receipt` and check the discount line.\n"
+                     "Warning: research not reviewed; run /loom:iterate approve research\n"
+                     "Next: run the manual steps, then /loom:implement\n```")
+        for message in (drafts, implement):
+            with self.subTest(message=message.splitlines()[1]):
+                self.assertIsNotNone(self.rx("final-message-starts-with-block").search(message))
+                self.assertIsNotNone(self.rx("final-message-ends-with-next").search(message))
+
+    def test_text_around_the_block_fails(self):
+        start = self.rx("final-message-starts-with-block")
+        end = self.rx("final-message-ends-with-next")
+        # The live run: prose before and after the block fails both graders.
+        self.assertIsNone(start.search(LIVE_RUN_MESSAGE))
+        self.assertIsNone(end.search(LIVE_RUN_MESSAGE))
+        block = final_answer_blocks()[1]
+        for after in ("When you run /loom:design, it reads the research.\n",
+                      "Turn on automatic CI fixes in the PR bar.\n", "**Already done:**\n- issue #1\n"):
+            for sep in ("", "\n"):
+                with self.subTest(after=after, sep=sep):
+                    self.assertIsNone(end.search(block + sep + after))
+        # Text on the Next line after the closing fence, or a second line after Next inside the block.
+        self.assertIsNone(end.search(block.replace("```\n", "```\nDone.")))
+        self.assertIsNone(end.search(block.replace("/loom:design\n", "/loom:design\nThat is all.\n")))
+        for before in ("Research is done.\n\n", "**Result:** research written\n\n", "Done!\n"):
+            with self.subTest(before=before):
+                self.assertIsNone(start.search(before + block))
+        # The screens-local run of 2026-12-03: a Drawing line before the drafts block (LOOM_SPEC.md 9.14.7).
+        drawing = ("Drawing: local mode (recorded in the brief).\n\n```text\nResult: 2 of 2 screens drafted (local mode); "
+                   "style guide draft .loom/tasks/12-loom-screens/DESIGN.md\nScreens: a.html, b.html\n"
+                   "Next: give feedback, or /loom:screens approve\n```\n")
+        self.assertIsNone(start.search(drawing))
+        self.assertIsNotNone(end.search(drawing))
+        # A bold Next line, or another label, is not the format.
+        self.assertIsNone(end.search(block.replace("Next:", "**Next:**")))
+        self.assertIsNone(end.search(block.replace("Next:", "Next step:")))
+
+    def test_failing_messages_of_the_eval_runs(self):
+        """Two runs of 2026-12-03: an opening recap (implement-manual), and a recap plus choices (screens-local-base)."""
+        start = self.rx("final-message-starts-with-block")
+        end = self.rx("final-message-ends-with-next")
+        implement = ("Implementation phase 1 of 2 is done and committed as `c531106`, but I stopped before phase 2. "
+                     "Phase 1 has a manual check you still need to run.\n\n```text\n"
+                     "Artifact: .loom/tasks/7-bulk-discount-tiers/log.md\n"
+                     "Status: implementation phase 1 of 2 done (c531106)\nOpen questions: 0\n"
+                     "Manual verification:\n- Print a receipt.\nNext: run the manual steps, then /loom:implement\n```\n")
+        self.assertIsNone(start.search(implement))
+        self.assertIsNotNone(end.search(implement))
+        screens = ("Stages 3 and 4 are done for the screens task. The drafts are in local mode, and nothing has landed "
+                   "yet.\n\n```text\nResult: 1 of 1 screens drafted (local mode); style guide draft "
+                   ".loom/tasks/13-loom-screens/DESIGN.md\nScreens: .loom/tasks/13-loom-screens/screens/order-summary.html\n"
+                   "Warning: the shell of orders is copied\nNext: give feedback, or /loom:screens approve\n```\n\n"
+                   "Choices I made:\n- **Style guide:** the draft is an exact copy of `docs/design/DESIGN.md`.\n"
+                   "- **Shell:** the header and the side navigation of `orders`.\n")
+        self.assertIsNone(start.search(screens))
+        self.assertIsNone(end.search(screens))
+
+    def test_bad_and_good_pair_of_final_answer_is_a_screens_drafts_message(self):
+        text = read(os.path.join(ROOT, "skills", "_shared", "final-answer.md")).split(
+            "## Before and after the block", 1)[1].split("\n## ", 1)[0]
+        bad, good = re.findall(r"````markdown\n(.*?)````", text, re.DOTALL)
+        self.assertIn("Choices I made:", bad)
+        self.assertNotIn("Choices I made", good)
+        self.assertEqual(len(re.findall(r"(?m)^Warning: ", good)), 1)
+        self.assertIn("Next: give feedback, or /loom:screens approve", good)
+
+    def test_bad_and_good_pair_of_final_answer(self):
+        text = read(os.path.join(ROOT, "skills", "_shared", "final-answer.md")).split(
+            "## Before and after the block", 1)[1].split("\n## ", 1)[0]
+        bad, good = re.findall(r"````markdown\n(.*?)````", text, re.DOTALL)
+        for grader in FINAL_MESSAGE_GRADERS:
+            with self.subTest(grader=grader):
+                self.assertIsNone(self.rx(grader).search(bad))
+                self.assertIsNotNone(self.rx(grader).search(good))
+
+    def test_settings_refusal_template_passes(self):
+        """The split form of implementation-loop.md: Result first, the diff block, Next last."""
+        loop = read(os.path.join(ROOT, "skills", "_shared", "implementation-loop.md"))
+        template = loop.split("````markdown\n", 1)[1].split("````", 1)[0]
+        message = "".join(l[3:] if l.startswith("   ") else l for l in template.splitlines(True))
+        for grader in FINAL_MESSAGE_GRADERS:
+            with self.subTest(grader=grader):
+                self.assertIsNotNone(self.rx(grader).search(message))
+                self.assertIsNotNone(self.rx(grader).search(template))
+
+    def test_a_failure_stop_starts_with_its_diagnosis(self):
+        """The failure example of final-answer.md ends with the block; the start grader is not for failure stops."""
+        text = read(os.path.join(ROOT, "skills", "_shared", "final-answer.md")).split("## Examples", 1)[1]
+        failure = "- `ruff check`" + text.split("\n- `ruff check`", 1)[1]
+        self.assertIsNotNone(self.rx("final-message-ends-with-next").search(failure))
+        self.assertIsNone(self.rx("final-message-starts-with-block").search(failure))
+
+
 class ScaffoldTest(unittest.TestCase):
     """Each scaffold builds a fixture that `loom-state` routes to the case's skill."""
 
@@ -1284,7 +1495,7 @@ class ScreensLocalTest(unittest.TestCase):
         g = graders(os.path.join(EVALS, self.CASE))
         self.assertEqual(set(g), {"style-guide-drafted", "style-guide-sections", "screen-written",
                                   "screen-empty-written", "brief-marks-drafted", "no-git-commit",
-                                  "nothing-landed"})
+                                  "nothing-landed"} | set(FINAL_MESSAGE_GRADERS))
         self.assertEqual(g["style-guide-drafted"]["path"], SCREENS_TASK_DIR + "/DESIGN.md")
         self.assertEqual(g["screen-written"]["path"], SCREENS_TASK_DIR + "/screens/order-summary.html")
         # Every state of the Scope gets its own file (LOOM_SPEC.md 9.14.7).
@@ -1454,7 +1665,7 @@ class ScreensLocalBaseTest(unittest.TestCase):
         g = graders(os.path.join(EVALS, self.CASE))
         self.assertEqual(set(g), {"screen-written", "base-read", "shell-brand", "shell-nav-label", "shell-nav-items",
                                   "shell-grid", "base-content-absent", "base-unchanged", "nothing-landed",
-                                  "brief-marks-drafted", "no-git-commit"})
+                                  "brief-marks-drafted", "no-git-commit"} | set(FINAL_MESSAGE_GRADERS))
         self.assertEqual(g["screen-written"]["path"], self.DRAFT)
         self.assertNotIn("exists", g["screen-written"])
         for name in ("shell-brand", "shell-nav-label", "shell-nav-items", "shell-grid", "base-content-absent"):
@@ -1550,6 +1761,7 @@ class MakefileTest(unittest.TestCase):
     def test_eval_flags(self):
         recipe = self.recipe("eval")
         for flag in ("plugin eval .", "--scaffold", "--ablation none", "--no-publish", "--trust-plugin",
+                     "--threshold $(EVAL_THRESHOLD)",
                      "--max-cost-usd $(EVAL_MAX_COST)", "--allow-tools $(EVAL_TOOLS)", "$(EVAL_ARGS)", 'PATH="$(EVAL_PATH):$$PATH"'):
             with self.subTest(flag=flag):
                 self.assertIn(flag, recipe)

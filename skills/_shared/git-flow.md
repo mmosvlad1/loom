@@ -103,7 +103,7 @@ Both change the working tree. Confirm them first: show the exact commands and th
 1. Run `git check-ignore -q <task dir>`.
 2. Exit status 0 (the task directory is ignored by git, the default): run `git stash push --include-untracked -m '<message>'`. A plain stash already leaves ignored files alone. Do not add a pathspec: with an ignored path in it, `git stash` exits 1 and leaves the changes staged in the tree.
 3. Exit status 1 (not ignored): run `git stash push --include-untracked -m '<message>' -- . ':(exclude)<task dir>'`.
-4. Check the exit status of `git stash`. If it is not 0, stop. Show its output, and show `git status --short`. Do not continue on a tree that is still dirty.
+4. Check the exit status of `git stash`. If it is not 0, stop. Put the key lines of its output and of `git status --short` into the diagnosis of the shared `final-answer.md`. Do not continue on a tree that is still dirty.
 5. Tell the user how to restore the changes: `git stash pop`.
 
 `<message>` is short and single-quoted, for example `'loom #<n> phase N <today>'`.
