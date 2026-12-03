@@ -77,7 +77,7 @@ Define a term the first time you use it. Then use it with that meaning only.
 | **phase** | One workflow step that produces one artifact: research-questions, research, design, plan, implement | "step", "stage" (it means a step of a screens task) |
 | **implementation phase** | One vertical slice inside the plan | "phase" alone when it is ambiguous, "milestone", "slice" alone |
 | **artifact** | A markdown file a phase writes into the task directory | "document", "doc" |
-| **round** | One batch of open questions in design or plan | "iteration" |
+| **round** | One batch of open questions in design or plan | "iteration", "discovery round" (it means a chat message of a `backlog` discovery) |
 | **approve** | Set an artifact's status to `approved` | "accept" (the user accepts a recommendation), "sign off" |
 | **gate** | A phase that cannot start until a previous artifact is `approved` | "checkpoint", "blocker" |
 | **checks** | The commands in `loom.json` → `checks` | "tests" when you mean all checks, "CI" |
@@ -94,5 +94,8 @@ Define a term the first time you use it. Then use it with that meaning only.
 | **stage** | One step of a screens task in `screens`: brief, direction, style guide, screens | "phase" (it means a workflow step that produces an artifact), "step" alone |
 | **shell** | The parts of a screen that it shares with other screens: navigation, header, footer, and the layout grid around the content area | "chrome", "frame", "app layout" |
 | **base screen** | The existing screen whose shell a new screen keeps | "parent screen", "template screen", "master" |
+| **discovery** | The discussion that `backlog` holds before it drafts issues for a new product or a large idea: the vision first, then at most three discovery rounds | "brainstorm", "interview" |
+| **discovery round** | One chat message of a discovery: a draft or a table, numbered questions, and how to answer | "round" alone (it means a batch of open questions in design or plan) |
+| **product map** | The vision section that lists the sections of the product for each role, with the main flow of each section in one line | "sitemap", "navigation" (the navigation is part of the shell) |
 
 The word "design" alone keeps one meaning: the design phase and its artifact `03-design.md`.

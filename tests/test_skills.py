@@ -1796,11 +1796,143 @@ class BacklogSkillTest(unittest.TestCase):
 
     def test_issues_are_created_after_confirmation(self):
         create = self.body().split("## Create issues", 1)[1].split("\n## ", 1)[0]
-        for needle in ("Show the full list", "Ask for confirmation", "After \"yes\"",
+        for needle in ("**Show the drafts**", "Ask for confirmation once.", "After \"yes\"",
                        "gh issue create --title '<title>' --body-file <drafts>/", "`'\\''`", "Depends on #<k>"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, create)
+        self.assertNotIn("Show the full list", create)
+        # The draft files come first, then the one confirmation, then gh issue create from each file.
+        write = create.index("**Write the files** before you ask: write each draft body with the Write tool to "
+                             "`<drafts>/issue-<draft number>.md`.")
+        self.assertLess(write, create.index("Ask for confirmation"))
         self.assertLess(create.index("Ask for confirmation"), create.index("gh issue create"))
+
+    def test_drafts_are_shown_as_a_table_with_assumptions(self):
+        create = section(self.body(), "## Create issues")
+        for needle in ("Then one table of the drafts, not their bodies: draft number, title, labels, `Depends on`, one "
+                       "line of substance, and the path of the file. With one or two drafts, also show their bodies.",
+                       "First the **assumptions**: a numbered list (`A1`, `A2`, …) of every decision inside a draft "
+                       "that the user did not make.",
+                       "After a discovery, it holds only what its discovery round 3 did not already confirm",
+                       "No decision is only inside an issue body. Leave the list out when it is empty.",
+                       "The user may drop a draft, change one (Edit its file, then show the changed rows again), or ask "
+                       "to see a body.",
+                       "- Read its file: the user may have edited it by hand.",
+                       "- Edit each line `Depends on draft <m>` to `Depends on #<k>`, the real number of draft `<m>`.",
+                       "If a `gh issue create` fails, stop creating."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, create)
+        self.assertLess(create.index("**assumptions**"), create.index("Then one table"))
+        self.assertLess(create.index("- Read its file"), create.index("- Edit each line `Depends on draft <m>`"))
+        self.assertLess(create.index("- Edit each line `Depends on draft <m>`"), create.index("- Run `gh issue create"))
+        # The shared issue format names the changed order of backlog, so the two texts agree.
+        fmt = reference("backlog", "issue-format.md").split("## Creating issues", 1)[1]
+        self.assertIn("`backlog` changes the order of steps 1 to 3: it writes each body to its file in "
+                      "`<workDir>/_drafts/` before it asks, shows a table of the drafts with the file paths instead of "
+                      "every body, and creates each issue from its file after the confirmation.", fmt)
+        spec = spec_section("### 9.2 `backlog`", "### 9.3")
+        for needle in ("`backlog` writes every draft body to `<workDir>/_drafts/issue-<draft number>.md` before it asks.",
+                       "a numbered list of **assumptions** names every decision inside a draft that the user did not "
+                       "make; no decision is only inside an issue body."):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+
+    def test_activity_table(self):
+        choose = section(self.body(), "## 3. Choose the activity")
+        rows = table_rows(choose)
+        self.assertEqual(rows[0], ["Vision and argument", "Activity"])
+        rows = rows[1:]
+        self.assertEqual([r[0] for r in rows], [
+            "The argument is `vision`",
+            "The vision is a skeleton, and the argument is empty or an idea",
+            "The vision is filled, and the argument is a large idea",
+            "The vision is filled, and the argument is an idea that is not large",
+            "The argument is empty, or a question such as \"what next?\""])
+        self.assertEqual(rows[1][1], "[Discovery](#discovery), then [Create issues](#create-issues)")
+        self.assertIn("Ask one question: discuss deeper (a discovery for this idea), or go to the issues.", rows[2][1])
+        self.assertEqual(rows[3][1], "[Discuss](#discuss), then [Create issues](#create-issues)")
+        self.assertIn("Take the first matching row:", choose)
+        self.assertIn("An idea is **large** when it would split into four or more issues, or when it adds a role or a "
+                      "section to the product map (a new tab, page, or command group).", choose)
+        # The old row that filled the vision and then offered Prioritize is gone: the discovery replaces it.
+        self.assertNotIn("offer [Prioritize]", self.body())
+        self.assertIn("Empty `Product map` and `Later` sections alone do not make it a skeleton.", self.body())
+        spec = spec_section("### 9.2 `backlog`", "### 9.3")
+        self.assertIn("| The vision is a skeleton, and the argument is empty or an idea | Discovery, then Create issues |",
+                      spec)
+        self.assertIn("An idea is **large** when it would split into four or more issues, or when it adds a role or a "
+                      "section to the product map (a new tab, page, or command group).", spec)
+
+    def test_discovery_order_and_rules(self):
+        discovery = section(self.body(), "## Discovery")
+        order = ["1. **The vision first.**", "2. **Discovery round 1: the product map.**",
+                 "3. **Discovery round 2: the features.**", "4. **Discovery round 3: risks and assumptions.**"]
+        self.assertEqual([discovery.index(o) for o in order], sorted(discovery.index(o) for o in order))
+        for needle in ("An idea in the argument feeds the draft; it does not replace the confirmation.",
+                       "The place is **first version**, **later**, or **no**.",
+                       "A feature that the user named never leaves the first version without a row in this table.",
+                       "End the discovery round with one open question: what the list lacks.",
+                       "numbered `A1`, `A2`, and so on. The user confirms or corrects them.",
+                       "- A discovery round is one plain chat message. Do not use the interactive question tool "
+                       "(`AskUserQuestion`) for it",
+                       "exactly one `— recommended: <one-line reason>`",
+                       "`ok` accepts every recommendation and every draft of the discovery round as it is.",
+                       "- At most three discovery rounds. Skip a discovery round that has nothing to decide, and say "
+                       "so in one line. Do not add a fourth discovery round",
+                       "The user can end the discovery at any time (\"go to the issues\").",
+                       "- Draft no issue before the discovery ends.",
+                       "A discovery round is a question, not a final message, so `final-answer.md` does not bind it.",
+                       "`## Product map`: the confirmed map, with one `###` heading per role and one line per section: "
+                       "`- <section>: <main flow>`.",
+                       "`## Later`: one line per feature placed **later**: `- <feature>: <why later>`.",
+                       "A feature placed **no** becomes a Non-Goal.",
+                       "Each agreed answer about a risk goes to exactly one place",
+                       "Add `Product map` and `Later` only in a discovery. Never demand them of an existing vision."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, discovery)
+        # The discovery is inline in the skill, not a reference file; the answer forms come from question-rounds.md.
+        self.assertFalse(glob.glob(os.path.join(SKILLS_DIR, "backlog", "references", "*discovery*")))
+        self.assertIn("`${CLAUDE_PLUGIN_ROOT}/skills/_shared/question-rounds.md` (only its \"Answering\" table",
+                      self.body().split("## 1. Check preconditions", 1)[0])
+        self.assertIn("| empty `/loom:iterate`, or `ok` |", shared("question-rounds.md"))
+        spec = spec_section("### 9.2 `backlog`", "### 9.3")
+        for needle in ("A discovery round is one plain chat message, never the interactive question tool "
+                       "(`AskUserQuestion`)", "or `ok`, which accepts every recommendation and every draft of the "
+                       "discovery round.", "At most three discovery rounds", "The vision gets `## Product map`",
+                       "The onboarding design drafts the four base sections of a vision (§9.13.4); a later discovery "
+                       "adds the other two."):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+        spec_order = ["1. The vision first", "2. Discovery round 1, the product map",
+                      "3. Discovery round 2, the features", "4. Discovery round 3, risks and assumptions"]
+        self.assertEqual([spec.index(o) for o in spec_order], sorted(spec.index(o) for o in spec_order))
+
+    def test_discovery_terms_in_the_glossary(self):
+        style = shared("writing-style.md")
+        glossary = spec_section("## 3. Glossary", "## 4. Architecture")
+        for term in ("discovery", "discovery round", "product map"):
+            with self.subTest(term=term):
+                spec_row = re.search(r"(?m)^\| \*\*%s\*\* \| (.+?) \|$" % re.escape(term), glossary).group(1)
+                self.assertIn("| **%s** | %s |" % (term, re.sub(r" \(§[\d.]+\)", "", spec_row)), style)
+        self.assertIn("The *product map* is the vision section that lists the sections of the product for each role",
+                      self.body())
+
+    def test_discuss_names_what_the_user_asked_for(self):
+        discuss = section(self.body(), "## Discuss")
+        self.assertIn("A feature or a part of the idea that the user named never goes out of scope silently: name it, "
+                      "and ask.", discuss)
+        self.assertIn("Every decision that the user did not make goes into the assumptions list", discuss)
+
+    def test_vision_template_has_the_discovery_sections(self):
+        text = read(os.path.join(SETUP_TEMPLATES, "docs", "product", "vision.md"))
+        headings = re.findall(r"(?m)^## (.+)$", text)
+        self.assertEqual(headings, ["What", "For Whom", "Goals", "Non-Goals", "Product map", "Later"])
+        # Every section has its comment, so the skeleton rule of backlog still holds.
+        self.assertEqual(len(re.findall(r"(?m)^<!-- ", text)), 7)
+        fill = section(self.body(), "## Fill the vision")
+        self.assertIn("Keep every other section of the file, for example `Product map` and `Later`", fill)
+        self.assertIn("title `Write the product vision` when the vision was a skeleton, else `Update the product "
+                      "vision`", fill)
 
     def test_drafts_live_in_the_ignored_work_directory(self):
         self.assertIn("`<drafts>` is `<workDir>/_drafts`", self.body())
@@ -1823,6 +1955,77 @@ class BacklogSkillTest(unittest.TestCase):
         self.assertIn("Do not write the file.", vision)
         self.assertIn("`docs(#<n>): update product vision`", shared("git-flow.md"))
 
+
+    def test_discovery_edge_rules(self):
+        """Edge rules of the discovery and of Create issues (§9.2)."""
+        body = self.body()
+        discovery = section(body, "## Discovery")
+        create = body.split("## Create issues", 1)[1].split("### The screens draft", 1)[0]
+        spec = spec_section("### 9.2 `backlog`", "### 9.3")
+        pairs = [
+            # An empty Product map counts as missing in round 1; the results never duplicate a heading.
+            (discovery, "When that vision has no `Product map` section, or an empty one, draft the whole map"),
+            (spec, "without a `Product map` section, or with an empty one, the whole map"),
+            (discovery, "Add each one when it is missing; replace its content when it exists, also when it is empty. "
+                        "Never write a second heading of either."),
+            (spec, "is added after `## Non-Goals` when it is missing and its content is replaced when it exists, so no "
+                   "heading appears twice."),
+            # A question with no answer stays open in the next discovery round.
+            (discovery, "- A question with no answer stays open, with its number, in the next discovery round. After the "
+                        "last discovery round, the rule below applies."),
+            (spec, "a question with no answer stays open, with its number, in the next discovery round."),
+            # A candidate that an open issue covers gets no new draft.
+            (discovery, "A candidate that an open issue already covers names that issue (`#<k>`) in its row and gets no "
+                        "new draft."),
+            (spec, "A candidate that an open issue already covers names that issue in its row and gets no new draft."),
+            # A dropped draft takes its dependency lines with it.
+            (create, "- When the user drops a draft, Edit the files of the other drafts: remove each line `Depends on "
+                     "draft <m>` that names it. Name those drafts in the same message, so the user can drop them too."),
+            (spec, "When the user drops a draft, `backlog` removes each `Depends on draft <m>` line that names it from the "
+                   "other drafts and names those drafts in the same message"),
+            # The recommended issue of a Create issues run.
+            (section(body, "## 4. Final message"),
+             "After a [Create issues](#create-issues) run, the recommended issue is the vision issue (draft 1) when a "
+             "discovery drafted one; otherwise it is the first created issue that no other open issue blocks."),
+            (spec, "After a Create issues run, the recommended issue of the final message is the vision issue (draft 1) "
+                   "when a discovery drafted one; otherwise it is the first created issue that no other open issue "
+                   "blocks."),
+        ]
+        for text, needle in pairs:
+            with self.subTest(needle=needle[:60]):
+                self.assertIn(needle, text)
+        # The rule that names /loom:screens for a recommended screens issue follows the recommended-issue rule.
+        final = section(body, "## 4. Final message")
+        self.assertLess(final.index("After a [Create issues](#create-issues) run"),
+                        final.index("When the title of the recommended issue starts with `Design screens:`"))
+
+    def test_discovery_round_is_never_round_alone(self):
+        """The glossary keeps "round" for design and plan; the new thing is always a "discovery round"."""
+        texts = {"backlog": section(self.body(), "## Discovery") + section(self.body(), "## Create issues"),
+                 "spec 9.2": spec_section("### 9.2 `backlog`", "### 9.3").replace("question rounds protocol", ""),
+                 "README": read(os.path.join(ROOT, "README.md")).split("4. **`/loom:backlog`**", 1)[1].split("\n5. ", 1)[0],
+                 "spec 24.2": spec_section("### 24.2", "Resolved (the fast setup")}
+        for name, text in texts.items():
+            text = text.replace("question-rounds.md", "")
+            for m in re.finditer(r"\brounds?\b", text):
+                with self.subTest(text=name, at=text[max(0, m.start() - 30):m.end()]):
+                    self.assertRegex(text[:m.start()], r"(?i)discovery $")
+        self.assertNotIn("no design step", spec_section("### 24.2", "Resolved (the fast setup"))
+        self.assertIn("no screens step", spec_section("### 24.2", "Resolved (the fast setup"))
+
+    def test_screens_issue_has_no_criteria_limit(self):
+        fmt = reference("backlog", "issue-format.md")
+        self.assertIn("- The limit of 1-6 acceptance criteria does not hold for an issue whose title starts with "
+                      "`Design screens:`: it has one line per screen and state.", fmt)
+        self.assertIn("so the limit of 1-6 criteria of the issue format does not hold for it.",
+                      spec_section("#### 9.14.4 Screens in issues", "#### 9.14.5"))
+
+    def test_changelog_states_the_new_screens_rule_once(self):
+        unreleased = read(os.path.join(ROOT, "CHANGELOG.md")).split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
+        self.assertIn("- `backlog` names `/loom:screens` for a recommended `Design screens:` issue.", unreleased)
+        self.assertNotIn("for a screen that the work needs and the project lacks", unreleased)
+        self.assertNotIn("no longer only names `/loom:screens`", unreleased)
+        self.assertIn("the screens that its argument names join them.", unreleased)
 
 class StartTaskSkillTest(unittest.TestCase):
     """start-task (§9.3, §5.2, §13.1)."""
@@ -1870,6 +2073,90 @@ class StartTaskSkillTest(unittest.TestCase):
         self.assertEqual((ls.SLUG_MAX_WORDS, ls.SLUG_MAX_CHARS), (5, 40))
         interface = spec_section("### 8.2 Interface", "### 8.3 Rules")
         self.assertIn("--slug '<issue title>'", interface)
+
+    def missing_screen(self) -> str:
+        return self.body().split("### Missing screen", 1)[1].split("\n## ", 1)[0]
+
+    def test_missing_screen_question_condition(self):
+        body = self.body()
+        # The question sits in step 6, with the confirmations, before the branch of step 7.
+        self.assertLess(body.index("## 6. Branch type and slug"), body.index("### Missing screen"))
+        self.assertLess(body.index("### Missing screen"), body.index("## 7. Branch"))
+        text = self.missing_screen()
+        for needle in ("Ask this question only when all of these hold:",
+                       "- The task is new: step 4 found no task directory of the issue, active or archived, or the user "
+                       "chose **Start fresh** there. The branch for an existing task directory (step 4, item 1) is not "
+                       "a new task.",
+                       "- `git branch --list '*/<n>-*'` lists no branch. Run it before you ask.",
+                       "- The issue builds or changes UI, judged from its title and body.",
+                       "- The issue body has no `## Screens` section.",
+                       "- The mode is `quick` or `full`: the flag, the label, or the mode that the confirmation message "
+                       "proposes. In `oneshot`, skip the question: the change is trivial.",
+                       "Ask it once, in the same message as the confirmations of steps 5 and 6 when there is one."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+        # The branch check comes before the question, so an existing branch never gets it.
+        self.assertLess(text.index("git branch --list '*/<n>-*'"), text.index("Ask it once"))
+        spec = spec_section("### 9.3 `start-task`", "### 9.4")
+        self.assertIn("A task is new when no task directory of the issue exists, active or archived (**start fresh** "
+                      "after the restore offer counts as new), and `git branch --list '*/<n>-*'` lists no branch; the "
+                      "branch for an existing task directory is not a new task.", spec)
+
+    def test_missing_screen_outcomes(self):
+        text = self.missing_screen()
+        rows = table_rows(text)
+        self.assertEqual(rows[0], ["Option", "Recommend it when", "Then"])
+        options = {r[0].split("**")[1]: r for r in rows[1:]}
+        self.assertEqual(list(options), ["Draw first", "Start without", "Attach"])
+        # Exactly one recommendation: Attach when a screen shows the work, else draw first or start without.
+        self.assertEqual(options["Draw first"][1],
+                         "No screen shows this work, and the issue adds a screen or a new state of a screen")
+        self.assertIn("Stop before step 7", options["Draw first"][2])
+        self.assertEqual(options["Start without"][1],
+                         "No screen shows this work, and the issue only changes an existing part of the UI")
+        self.assertEqual(options["Start without"][2], "Continue with step 7. Nothing records the answer.")
+        self.assertIn("A screen of `design.screens` shows this work.", options["Attach"][1])
+        self.assertIn("only when `design.screens` is not empty", options["Attach"][1])
+        self.assertIn("Stop before step 7", options["Attach"][2])
+        self.assertIn("Recommend exactly one option, by the middle column.", text)
+        self.assertIn("When `#<k>` is open and its title starts with `Design screens:`, say so in the question", text)
+        spec = spec_section("### 9.3 `start-task`", "### 9.4")
+        self.assertIn("Exactly one option is recommended:", spec)
+        self.assertIn("| A screen of `design.screens` shows the work |", spec)
+
+    def test_missing_screen_stop_blocks(self):
+        text = self.missing_screen()
+        blocks = re.findall(r"```text\n(.*?)```", text, re.DOTALL)
+        self.assertEqual([b.splitlines() for b in blocks], [
+            ["Result: #<n> waits for its screen; no branch created", "Next: /loom:screens <the screens that #<n> needs>"],
+            ["Result: #<n> waits for its screen; no branch created", "Next: /loom:backlog"],
+        ])
+        self.assertIn("The two stops create no branch and no task directory. They end in the `final-answer.md` format, with a `Result:` line "
+                      "instead of `Artifact` and `Status`. " + FINAL_SENTENCE, text)
+        # The kickoff of screens adds the argument to an open screens issue. With an open screens branch the
+        # argument would be read as a stage answer, so the line then has no argument.
+        self.assertIn("The kickoff of `screens` adds the screens of the argument to the scope of an open screens issue.", text)
+        self.assertIn("One exception: run `git branch --list 'docs/*-loom-screens'`.", text)
+        self.assertIn("Then write `Next: /loom:screens` alone, and add this line before it: `Warning: screens task on "
+                      "<that branch> is open; add the screens of #<n> there as feedback`.", text)
+        # A free-text start created the issue in step 2, so the stop never says "nothing changed".
+        for source in (skill_md("start-task"), spec_text()):
+            self.assertNotIn("waits for its screen; nothing changed", source)
+        # One label per rule: the conditional **Screens.** block of step 9 stays the only one.
+        self.assertNotIn("**Screens.**", text)
+        spec = spec_section("### 9.3 `start-task`", "### 9.4")
+        for needle in ("**Missing screen (§9.14.5).**", "`oneshot` skips it: the change is trivial.",
+                       "`Result: #<n> waits for its screen; no branch created`, `Next: /loom:screens <the screens that "
+                       "#<n> needs>`", "then the line is `Next: /loom:screens` alone, after `Warning: screens task on <that branch> is "
+                       "open; add the screens of #<n> there as feedback`", "Stops the same way, `Next: /loom:backlog`",
+                       "Continues; nothing records the answer"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+        row = next(l for l in spec_section("#### 9.14.5 Screens in the phases", "#### 9.14.6").splitlines()
+                   if l.startswith("| `start-task` |"))
+        self.assertIn("`oneshot` asks nothing.", row)
+        # design does not ask: the branch exists there already.
+        self.assertNotIn("waits for its screen", skill_md("design"))
 
     def test_ticket_fields_match_13_1_and_frontmatter_md(self):
         fm = ls.parse_frontmatter(reference("start-task", "ticket-template.md"))
@@ -4108,17 +4395,81 @@ class DesignFilesSkillTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text)
 
-    def test_backlog_writes_the_section_and_names_a_missing_screen(self):
-        create = section(self.body("backlog"), "## Create issues")
+    def test_backlog_writes_the_section_and_drafts_a_screens_issue(self):
+        create = self.body("backlog").split("## Create issues", 1)[1].split("\n## ", 1)[0]
         self.assertIn("Add `## Screens` with the paths of `design.screens` that the work implements.", create)
-        # Only a project with design files hears about a missing screen; without them no UI issue "needs" one.
-        # It names the screens skill (§9.14.4 last bullet).
-        self.assertIn("When `design.style` is `true` or `design.screens` is not empty, and the work needs a screen that "
-                      "`design.screens` does not have, say so, and name `/loom:screens`: it draws the screen and lands "
-                      "the file through a screens task, before the issue that implements it.", create)
-        self.assertIn("`backlog` says so and names `/loom:screens`.", spec_section("#### 9.14.4 Screens in issues", "#### 9.14.5"))
-        self.assertEqual(create.count("needs a screen"), 1)
+        # The old note for projects with design files is gone: every project gets the screens draft (§9.14.4).
+        self.assertNotIn("say so, and name `/loom:screens`", create)
+        draft = create.split("### The screens draft", 1)[1]
+        for needle in ("A *UI draft* is a draft whose work builds or changes UI that no screen of `design.screens` "
+                       "shows. This rule holds in every project, also in a project without design files.",
+                       "Take the first matching row:",
+                       "| No UI draft | Nothing. |",
+                       "(an update issue `Design screens: update <screen ID>` does not count)",
+                       "Title: `Design screens: <scope>`. Labels: those of `type:docs`, `size:S`, and `mode:oneshot` "
+                       "that exist.",
+                       "one line per screen and state: `- [ ] <screen ID>: <what the state shows>`. No `## Screens` "
+                       "section.",
+                       "| `design.style` is `false` | The shell (the navigation of the product map) and the screens of "
+                       "the first two or three UI drafts |",
+                       "| `design.style` is `true` | The screens of the first two or three UI drafts |",
+                       "Each of them gets `Depends on draft <the screens draft>`.",
+                       "When draft 1 is the vision issue, the screens draft gets `Depends on draft 1`",
+                       "Later UI drafts get no such dependency.",
+                       "`start-task` asks about the screen when such a task starts.",
+                       "The user may drop the screens draft and work without screens. Its `Depends on` lines then go "
+                       "as for every dropped draft (step 5).",
+                       "- The shell is not a screen ID and gets no line of its own. It is drawn with the first screen of "
+                       "the scope, and that screen's line names it, e.g. `- [ ] <screen ID>: default, with the shell "
+                       "(<the navigation>)`."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, draft)
+        # The same form as the kickoff of screens writes (kickoff step 5).
+        kickoff = section(screens_body(), "## 4. Kickoff")
+        self.assertIn("(`- [ ] <screen ID>: <what the state shows>`)", kickoff)
+        self.assertIn("Use those of `type:docs`, `size:S`, and `mode:oneshot` that exist.", kickoff)
+        spec = spec_section("#### 9.14.4 Screens in issues", "#### 9.14.5")
+        self.assertNotIn("says so and names `/loom:screens`", spec)
+        for needle in ("**The screens draft.** In every project, a *UI draft* of `backlog`",
+                       "without a style guide (`design.style` is `false`), the shell (the navigation of the product "
+                       "map) and the screens of the first two or three UI drafts; with a style guide, the screens of the "
+                       "first two or three UI drafts.",
+                       "Each of those UI drafts gets `Depends on` the screens draft, and the screens draft gets "
+                       "`Depends on` the vision draft when one exists",
+                       "`backlog` then removes its `Depends on` lines from the other drafts, as for every dropped draft",
+                       "The shell is not a screen ID and gets no Acceptance Criteria line of its own: it is drawn with "
+                       "the first screen of the scope, and that screen's line names it"):
+            with self.subTest(spec=needle):
+                self.assertIn(needle, spec)
+        self.assertNotIn("hears nothing about screens", spec_section("### 9.2 `backlog`", "### 9.3").replace(
+            "A project whose drafts build no UI hears nothing about screens.", ""))
         self.assertIn("When `design.style` is `true`: the style guide `docs.style`.", self.body("backlog"))
+
+    def test_backlog_warns_about_an_open_screens_issue(self):
+        draft = self.body("backlog").split("### The screens draft", 1)[1].split("\n## ", 1)[0]
+        warning = "`Warning: #<k> (Design screens) is open; /loom:screens can add <the screens> to its scope`"
+        row = next(l for l in draft.splitlines() if "Design screens:` exists" in l)
+        self.assertIn("Draft no screens issue. Add " + warning + " to the final message.", row)
+        self.assertIn(warning, spec_section("#### 9.14.4 Screens in issues", "#### 9.14.5"))
+        self.assertIn(warning, spec_section("### 9.2 `backlog`", "### 9.3"))
+        # The kickoff of screens takes such an issue as the issue of its task, with its Acceptance Criteria as scope.
+        kickoff = section(screens_body(), "## 4. Kickoff")
+        self.assertIn("an issue that `backlog` drafted, or an issue written by hand): it becomes the issue of this task.",
+                      kickoff)
+        # The argument adds to the scope of such an issue; it never replaces it, so its dependents keep their screens.
+        rule = "Its Acceptance Criteria are the proposed scope; the screens that the argument names join it."
+        self.assertIn(rule, kickoff)
+        self.assertIn(rule, screens_spec())
+        self.assertNotIn("unless the argument names another", kickoff + screens_spec())
+
+    def test_design_is_optional_with_named_exceptions(self):
+        principle = spec_section("### 9.14 UI design", "#### 9.14.1").split("1. **Optional.**", 1)[1].split("\n2. ", 1)[0]
+        for needle in ("no skill asks, writes, or checks anything for design, with three exceptions:",
+                       "`backlog` drafts one `Design screens:` issue when its drafts build UI that no screen shows",
+                       "`start-task` asks one question when a UI issue without a `## Screens` section starts",
+                       "A project whose issues build no UI still sees no change."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, principle)
 
     def test_backlog_attaches_screens(self):
         body = self.body("backlog")
@@ -5754,8 +6105,8 @@ class ScreensTaskInOtherSkillsTest(unittest.TestCase):
                       "in its design paths step, `docs.style` and `docs.screens` (§9.14.6).", spec_text())
         self.assertIn("The one exception is the proposal of new design paths, built from `docs.dir` of the state: in "
                       "the design paths step of `screens` (§9.14.6) and in onboarding (§9.13.4).", spec_text())
-        self.assertIn("The one exception is onboarding (§9.13.4): when its docs map takes the default design "
-                      "directory, it also sets `docs.style` and `docs.screens`", spec_text())
+        self.assertIn("- onboarding (§9.13.4): when its docs map takes the default design directory, it also sets "
+                      "`docs.style` and `docs.screens`", spec_text())
 
     def test_stage_and_phase_in_the_glossary(self):
         """N11: "stage" is a term of screens; the entry of "phase" no longer calls it a synonym."""
@@ -5834,7 +6185,7 @@ class ScreensTaskInOtherSkillsTest(unittest.TestCase):
 
     def test_backlog_and_issue_format(self):
         self.assertIn("for a screens task in `screens`", reference("backlog", "issue-format.md"))
-        self.assertIn("name `/loom:screens`", skill_md("backlog"))
+        self.assertIn("Title: `Design screens: <scope>`.", skill_md("backlog"))
 
     def test_git_flow_lists_the_screens_commits(self):
         flow = shared("git-flow.md")
