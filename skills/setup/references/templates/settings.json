@@ -43,16 +43,6 @@
       "Bash(mkdir -p .loom/tasks/_archive)",
       "Bash(mv .loom/tasks/* .loom/tasks/_archive/)",
       "Bash(mv .loom/tasks/_archive/* .loom/tasks/)"
-    ],
-    "ask": [
-      "Bash(git push *)",
-      "Bash(gh pr create *)",
-      "Bash(gh pr edit *)",
-      "Bash(gh pr merge *)",
-      "Bash(gh issue create *)",
-      "Bash(gh issue edit *)",
-      "Bash(gh label create *)",
-      "Bash(gh api *)"
     ]
   },
   "statusLine": {

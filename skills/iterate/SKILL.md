@@ -444,7 +444,7 @@ The PR is open. Fix failing checks and review comments, then update the PR.
      `gh api --paginate repos/{owner}/{repo}/pulls/<number>/comments --jq '.[] | {id, in_reply_to_id, path, line, original_line, outdated: (.line == null and .subject_type != "file"), author: .user.login, body}'`
      - Write `{owner}/{repo}` as it is: `gh` fills it in from the current repository. `<number>` is `pr.number`.
      - The `|` inside the quoted `--jq` filter is jq syntax, not a shell pipe.
-     - This GET is read-only and needs no confirmation. The permission system still asks for it (the `Bash(gh api *)` ask rule); that is intended.
+     - This GET is read-only and needs no confirmation. `setup` writes no allow rule for `gh api`, so the permission system may ask for it; the user can usually allow it for good there.
      - The output has one comment per line. Empty output means no inline comments.
    - A thread is one fix item. A comment with `in_reply_to_id` replies to the comment with that `id`. Read the whole thread and take the request from its last state.
    - An outdated comment (`outdated: true`) is about code that changed after it. `original_line` is its old line. Do not apply it blindly: read the current code. If the problem is still there, it is a fix item. Otherwise name it as outdated when you show the fix items.

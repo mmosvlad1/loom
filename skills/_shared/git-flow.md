@@ -13,7 +13,7 @@ Below, `<main>` is `mainBranch` from the `loom-state` output, `<n>` is `task.num
 | `gh pr create`, `gh pr edit`, `gh pr merge` | Yes |
 | `gh issue create`, `gh issue edit` | Yes |
 | Repo settings, labels, rulesets: `gh api` calls that change something (`--method POST`, `PUT`, `PATCH`, `DELETE`), `gh label create` | Yes |
-| Read-only `gh api` GET calls (no `--method`, no `-f`/`-F` fields), e.g. reading rulesets | No question from the skill. The permission system always asks: `setup` writes `Bash(gh api *)` as an ask rule, so every `gh api` call prompts, also in auto mode. This is intended. |
+| Read-only `gh api` GET calls (no `--method`, no `-f`/`-F` fields), e.g. reading rulesets | No question from the skill. `setup` writes no allow rule for `gh api`, so the permission system may ask for it; the user can usually allow it for good there. |
 | `git stash`, discarding changes (`git restore`, `git clean`) | Yes |
 
 - Confirmation means: show exactly what the command does (the commits, the body, the files), ask, and wait for "yes".

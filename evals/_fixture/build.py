@@ -841,7 +841,7 @@ SETUP_ISSUE_URL = "https://github.com/example/shop/issues/%d" % SETUP_ISSUE
 KICKOFF_LOOM_JSON = {"version": 1, "mainBranch": "main"}
 
 # The kickoff settings of settings.json (9.13.2 step 8): `extraKnownMarketplaces`, `enabledPlugins`,
-# and the permission rules of the setup template, without the rule for the check commands
+# and the allow rules of the setup template (it has no ask rules), without the rule for the check commands
 # (`Bash(make *)`) and without the `statusLine`, and the `$schema` line of a new file.
 KICKOFF_SETTINGS = {
     "$schema": "https://json.schemastore.org/claude-code-settings.json",
@@ -858,11 +858,6 @@ KICKOFF_SETTINGS = {
             "Bash(gh repo view *)", "Bash(loom-state --json)", "Bash(loom-state --json --pr)",
             "Bash(loom-state --slug *)", "Bash(mkdir -p .loom/tasks/_archive)",
             "Bash(mv .loom/tasks/* .loom/tasks/_archive/)", "Bash(mv .loom/tasks/_archive/* .loom/tasks/)",
-        ],
-        "ask": [
-            "Bash(git push *)", "Bash(gh pr create *)", "Bash(gh pr edit *)", "Bash(gh pr merge *)",
-            "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh label create *)",
-            "Bash(gh api *)",
         ],
     },
 }
@@ -1087,7 +1082,7 @@ Question: loom requirements.
 | `conventions` document | does not exist | — |
 | `tasks` document | does not exist | — |
 | Tests | exists | `tests/`, 7 tests; the latest CI run on `main` passed |
-| `.claude/settings.json` | exists | the kickoff settings: `$schema`, `extraKnownMarketplaces`, `enabledPlugins`, and `permissions` (`.claude/settings.json:2-14`); the whole file has no `Bash(make *)` rule and no `statusLine` (`.claude/settings.json:1-57`) |
+| `.claude/settings.json` | exists | the kickoff settings: `$schema`, `extraKnownMarketplaces`, `enabledPlugins`, and `permissions` (`.claude/settings.json:2-14`); the whole file has no `Bash(make *)` rule and no `statusLine` (`.claude/settings.json:1-47`) |
 | An ignore rule for `.claude/`, `CLAUDE.md`, or a document of a docs role | does not exist | `git check-ignore -v` matched none |
 
 #### Testing patterns

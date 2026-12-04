@@ -1355,9 +1355,11 @@ class ScaffoldTest(unittest.TestCase):
                 self.assertEqual(settings[key], template[key])
         self.assertEqual(settings["permissions"]["allow"],
                          [r for r in template["permissions"]["allow"] if r != "Bash(make *)"])
-        self.assertEqual(settings["permissions"]["ask"], template["permissions"]["ask"])
+        # No ask rules: the template has none (19.3), so the fixture has none either.
+        self.assertEqual(list(settings["permissions"]), ["allow"])
+        self.assertEqual(list(settings["permissions"]), list(template["permissions"]))
         # The research cites these lines: the marketplace and the plugin at 3-13, the permissions from 14.
-        # An absence holds over the whole file, so the research cites all of it (1-57) for "no make rule".
+        # An absence holds over the whole file, so the research cites all of it (1-47) for "no make rule".
         settings_lines = fx.read(".claude/settings.json").splitlines()
         self.assertIn('"extraKnownMarketplaces"', settings_lines[2])
         self.assertIn('"loom@loom": true', settings_lines[11])
