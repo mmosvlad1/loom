@@ -148,7 +148,7 @@ class DocsSkeletonTest(unittest.TestCase):
         marker = "Skeleton written by /loom:setup"
         self.assertIn(marker, template("docs", "product", "vision.md"))
         self.assertIn(marker, read(os.path.join(SKILLS, "backlog", "SKILL.md")))
-        for heading in ("## What", "## For Whom", "## Goals", "## Non-Goals"):
+        for heading in ("## What", "## For Whom", "## Goals", "## Non-Goals", "## Product map", "## Later"):
             with self.subTest(heading=heading):
                 self.assertIn(heading, template("docs", "product", "vision.md"))
 

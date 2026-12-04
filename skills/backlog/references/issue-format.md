@@ -30,6 +30,7 @@ Link the source: the task summary, PR, ADR, or file (`path:line`) that found it.
 ```
 
 - Describe the problem and the expected result, not the implementation. The research and plan phases decide how.
+- The limit of 1-6 acceptance criteria does not hold for an issue whose title starts with `Design screens:`: it has one line per screen and state.
 - **Screens** (optional): one line per screen that the issue implements, as its path from `design.screens` in the `loom-state --json` output, in backticks. A screen is one mockup file of the screens directory. Omit the section when the issue implements no screen. An issue whose title starts with `Design screens:` has no `## Screens` section: it changes screens, it does not implement them.
 - Dependencies: if the issue needs another open issue done first, end the Context with one line per dependency: `Depends on #<k>`. `backlog` reads these lines to prioritize.
 - A follow-up from `describe-pr` starts its Context with `Follow-up from #<n>` (the task issue) and links the PR.
@@ -54,3 +55,5 @@ Link the source: the task summary, PR, ADR, or file (`path:line`) that found it.
    `gh issue create --title '<title>' --body-file <file> --label '<type label>' --label '<size label>'`
    Quote the title with single quotes and write every `'` in it as `'\''` (the shared `git-flow.md`). Double quotes would expand backticks and `$`.
 4. Report the issue numbers and URLs that `gh issue create` prints.
+
+`backlog` changes the order of steps 1 to 3: it writes each body to its file in `<workDir>/_drafts/` before it asks, shows a table of the drafts with the file paths instead of every body, and creates each issue from its file after the confirmation. Its "Create issues" section says how.

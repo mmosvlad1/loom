@@ -1,6 +1,6 @@
 ---
 name: start-task
-description: Starts a task from a GitHub issue, or from free text that becomes an issue - picks the mode and the branch type from the labels, builds the slug, switches to a fresh branch from the updated main branch, and copies the issue into 00-ticket.md in the task directory. Offers to restore an archived task.
+description: Starts a task from a GitHub issue, or from free text that becomes an issue - picks the mode and the branch type from the labels, builds the slug, switches to a fresh branch from the updated main branch, and copies the issue into 00-ticket.md in the task directory. Offers to restore an archived task, and asks whether a UI issue without a screen waits for one.
 disable-model-invocation: true
 argument-hint: "<#issue | free text> [--oneshot | --quick | --full]"
 model: inherit
@@ -103,6 +103,48 @@ Take the first rule that applies:
 3. `<branch>` is `<type>/<n>-<slug>`. `<task dir>` is `<workDir>/<n>-<slug>`.
 
 Ask the confirmations of steps 5 and 6 together, in one message.
+
+### Missing screen
+
+Ask this question only when all of these hold:
+
+- The task is new: step 4 found no task directory of the issue, active or archived, or the user chose **Start fresh** there. The branch for an existing task directory (step 4, item 1) is not a new task.
+- `git branch --list '*/<n>-*'` lists no branch. Run it before you ask.
+- The issue builds or changes UI, judged from its title and body.
+- The issue body has no `## Screens` section.
+- The mode is `quick` or `full`: the flag, the label, or the mode that the confirmation message proposes. In `oneshot`, skip the question: the change is trivial.
+
+Ask it once, in the same message as the confirmations of steps 5 and 6 when there is one. The options:
+
+| Option | Recommend it when | Then |
+|---|---|---|
+| **Draw first**: `/loom:screens` draws the screen before the task starts | No screen shows this work, and the issue adds a screen or a new state of a screen | Stop before step 7, with the first stop block below. |
+| **Start without** a screen | No screen shows this work, and the issue only changes an existing part of the UI | Continue with step 7. Nothing records the answer. |
+| **Attach**: an existing screen already shows this work, so `/loom:backlog` attaches it to the issue first | A screen of `design.screens` shows this work. Offer this option only when `design.screens` is not empty | Stop before step 7, with the second stop block below. |
+
+Recommend exactly one option, by the middle column.
+
+When the Context of the issue has a line `Depends on #<k>`, run `gh issue view <k> --json title,state`. When `#<k>` is open and its title starts with `Design screens:`, say so in the question: that screens issue may already cover this work.
+
+The two stops create no branch and no task directory. They end in the `final-answer.md` format, with a `Result:` line instead of `Artifact` and `Status`. The message starts with the first line of the block and ends with the `Next:` line: no sentence before the block, nothing after it (on a failure stop, only the diagnosis comes before the block).
+
+**Draw first**:
+
+```text
+Result: #<n> waits for its screen; no branch created
+Next: /loom:screens <the screens that #<n> needs>
+```
+
+The kickoff of `screens` adds the screens of the argument to the scope of an open screens issue.
+
+One exception: run `git branch --list 'docs/*-loom-screens'`. When it lists a branch, a screens task is already open, and `screens` would read the argument as the answer of its open stage. Then write `Next: /loom:screens` alone, and add this line before it: `Warning: screens task on <that branch> is open; add the screens of #<n> there as feedback`.
+
+**Attach**:
+
+```text
+Result: #<n> waits for its screen; no branch created
+Next: /loom:backlog
+```
 
 ## 7. Branch
 

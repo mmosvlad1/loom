@@ -93,7 +93,7 @@ Prompts and artifacts use these terms with exactly one meaning each (see §14).
 | **phase** | One workflow step that produces one artifact: research-questions, research, design, plan, implement |
 | **implementation phase** | One vertical slice inside the plan |
 | **artifact** | A markdown file a phase writes into the task directory |
-| **round** | One batch of open questions in design or plan (§12) |
+| **round** | One batch of open questions in design or plan (§12); a **discovery round** is another term |
 | **approve** | Set an artifact's status to `approved` |
 | **gate** | A phase that cannot start until a previous artifact is `approved` |
 | **checks** | The commands in `loom.json` → `checks` |
@@ -110,6 +110,9 @@ Prompts and artifacts use these terms with exactly one meaning each (see §14).
 | **stage** | One step of a screens task in `screens`: brief, direction, style guide, screens (§9.14.6) |
 | **shell** | The parts of a screen that it shares with other screens: navigation, header, footer, and the layout grid around the content area (§9.14.6) |
 | **base screen** | The existing screen whose shell a new screen keeps (§9.14.6) |
+| **discovery** | The discussion that `backlog` holds before it drafts issues for a new product or a large idea: the vision first, then at most three discovery rounds (§9.2) |
+| **discovery round** | One chat message of a discovery: a draft or a table, numbered questions, and how to answer (§9.2) |
+| **product map** | The vision section that lists the sections of the product for each role, with the main flow of each section in one line (§9.2) |
 
 The word "design" alone keeps one meaning: the design phase and its artifact `03-design.md`.
 
@@ -277,13 +280,16 @@ Exception: an invalid mode (`00-ticket.md` has a `mode` that is not `oneshot`, `
 ### 6.1 Main path
 
 ```
-/loom:backlog          discuss ideas → create GitHub issues (labels: type, size, mode)
+/loom:backlog          discovery (new product, large idea) or discussion → issue drafts in files
+        │              → create GitHub issues (labels: type, size, mode); a Design screens issue
+        │              when the drafts build UI that no screen shows
         │
 /loom:screens          optional: style guide and screens for the next features → a screens task
         │              (docs/<n>-loom-screens, one docs PR, §9.14.6); after its merge, backlog
         │              attaches the screens to issues
         │
-/loom:start-task #42   git switch main && git pull --ff-only
+/loom:start-task #42   a UI issue without screens (quick, full): draw first, or start without
+        │              git switch main && git pull --ff-only
         │              git switch -c feat/42-auth-flow
         │              .loom/tasks/42-auth-flow/00-ticket.md
         │
@@ -613,11 +619,31 @@ Other untracked files of the empty repository (e.g. the files of `uv init`) go i
 **Purpose:** product-level planning, between tasks.
 
 **Does:**
-- **Discuss ideas:** reads the vision (`docs.vision` in the state, §8.2), the overview and the task summaries, open issues (`gh issue list`), and the code state; discusses options.
-- **Create issues** in the format of `references/issue-format.md`: title, context, acceptance criteria, labels. Shows the list and waits for confirmation before `gh issue create`.
+- **Choose the activity.** The first matching row wins:
+
+  | Vision and argument | Activity |
+  |---|---|
+  | The argument is `vision` | Fill the vision |
+  | The vision is a skeleton, and the argument is empty or an idea | Discovery, then Create issues |
+  | The vision is filled, and the argument is a large idea | One question: discuss deeper (a discovery for this idea), or go to the issues. Then Discovery or Discuss, then Create issues |
+  | The vision is filled, and the argument is an idea that is not large | Discuss, then Create issues |
+  | The argument is empty, or a question such as "what next?" | Prioritize |
+
+  An idea is **large** when it would split into four or more issues, or when it adds a role or a section to the product map (a new tab, page, or command group). A vision is a skeleton while it has the comment of `setup` or empty sections; empty `Product map` and `Later` sections alone do not make it one.
+- **Discuss ideas:** reads the vision (`docs.vision` in the state, §8.2), the overview and the task summaries, open issues (`gh issue list`), and the code state; discusses options. A feature or a part of the idea that the user named never goes out of scope silently: `backlog` names it and asks.
+- **Discovery** (§3) for a new product or a large idea, before any issue draft, in this order:
+  1. The vision first: open questions, a draft of What, For Whom, Goals, and Non-Goals, and the user's confirmation, also when the argument is an idea. Skipped when the vision is filled.
+  2. Discovery round 1, the product map: a draft of the sections of each role (tabs, pages, or command groups), each with its main flow in one line, and numbered questions about what the draft leaves open. For a large idea in an existing product: the part of the map that the idea adds or changes; without a `Product map` section, or with an empty one, the whole map from the code and the README, with the idea's part marked.
+  3. Discovery round 2, the features: one table of every feature that the user named, the candidates that the user did not name, and everything that `backlog` would leave out. Each row has a place, **first version**, **later**, or **no**, with a one-line reason. A named feature never leaves the first version without a row. A candidate that an open issue already covers names that issue in its row and gets no new draft. The discovery round ends with one open question: what the list lacks.
+  4. Discovery round 3, risks and assumptions: one numbered question with options and one recommendation per risk or constraint that changes the scope (personal data and consent, the cost of external services, limits, notifications, legal duties), then the numbered **assumptions** (`A1`, `A2`, …): every decision that `backlog` made and the user did not state.
+
+  A discovery round is one plain chat message, never the interactive question tool (`AskUserQuestion`): it shows a draft that the user edits. Questions are numbered across the discovery rounds; a question with a choice has 2-4 options and exactly one recommendation, and an open question has none. Each discovery round ends with one line on how to answer: letters (`1a, 2b`), own words, or `ok`, which accepts every recommendation and every draft of the discovery round. The answer forms are those of §12.3; an unclear answer is asked again at the top of the next message, and a question with no answer stays open, with its number, in the next discovery round. At most three discovery rounds: a discovery round with nothing to decide is skipped with one line, and an item still open after the last discovery round, or when the user ends the discovery early, takes its recommendation and joins the assumptions list of Create issues. The question rounds protocol (§12) does not apply otherwise, and a discovery round is not a final message (§7.4).
+
+  Results: each of the two sections below is added after `## Non-Goals` when it is missing and its content is replaced when it exists, so no heading appears twice. The vision gets `## Product map` (one `###` heading per role, one line `- <section>: <main flow>` per section) and `## Later` (one line `- <feature>: <why later>` per feature placed **later**). A feature placed **no** becomes a Non-Goal; a feature of the first version becomes one or more issue drafts. Each agreed answer about a risk goes to exactly one place: an acceptance criterion or the Out of Scope of its issue, a Non-Goal, or a `Later` line. The vision is recorded by the route of Fill the vision (below); by issue, it is draft 1 (`Write the product vision`, or `Update the product vision` for a filled vision) and the recommended first issue. `backlog` adds the two sections only in a discovery and never demands them of an existing vision. The onboarding design drafts the four base sections of a vision (§9.13.4); a later discovery adds the other two.
+- **Create issues** in the format of `references/issue-format.md`: title, context, acceptance criteria, labels. `backlog` writes every draft body to `<workDir>/_drafts/issue-<draft number>.md` before it asks. It shows one table of the drafts (draft number, title, labels, `Depends on`, one line of substance, the file path), with the bodies only for one or two drafts. Above the table, a numbered list of **assumptions** names every decision inside a draft that the user did not make; no decision is only inside an issue body. After one confirmation, it creates each issue from its file as the file is then (the user may have edited it): `Depends on draft <m>` becomes the real number, then `gh issue create --body-file <file>`. When the user drops a draft, `backlog` removes each `Depends on draft <m>` line that names it from the other drafts and names those drafts in the same message, so the user can drop them too. After a Create issues run, the recommended issue of the final message is the vision issue (draft 1) when a discovery drafted one; otherwise it is the first created issue that no other open issue blocks.
 - **Prioritize:** answers "what next?" from issue dependencies and what is done. The answer stays inside the block of the final message (§7.4), in its own lines after `Result:`, only on a Prioritize run and in this order: `Recommended: #<k>: <reason>`, at most two `Alternative: #<m>: <reason>`, `Blocked: #<k> by #<j>` (one line per blocked issue), and `Stale: #<k>: <why>`. A line with nothing to say is left out. `Result:` then names what Prioritize read (`Result: priorities of <count> open issues`), not the recommendation. Its final message names `/loom:start-task #<n>` for the recommended issue, or `/loom:screens` when the issue's title starts with `Design screens:` (`start-task` refuses such an issue, §9.3).
-- Helps fill the vision when it is still a skeleton. The main branch takes no commits, so with an active task and a clean working tree it commits the vision on the task branch (`docs(#<n>): update product vision`); otherwise it offers a `type:docs` oneshot issue that carries the agreed text.
-- **Screens** (§9.14.4): when `design.style` is `true`, it reads the style guide with the other context. An issue for work that a screen shows gets a `## Screens` section with paths from `design.screens`. When `design.style` is `true` or `design.screens` is not empty, a screen that the work needs and `design.screens` lacks lands first, through its own task: `backlog` says so and names `/loom:screens`, which draws the screen in a screens task (§9.14.6). A project without design files hears nothing about screens. When `design.screens` is not empty, every activity starts with the attach step: it proposes an issue for each screen that no issue names, and edits the confirmed issues with `gh issue edit`.
+- **Fill the vision** (argument `vision`, and step 1 of a discovery): drafts What, For Whom, Goals, and Non-Goals, and keeps every other section of the file. The main branch takes no commits, so with an active task and a clean working tree it commits the vision on the task branch (`docs(#<n>): update product vision`); otherwise it offers a `type:docs` oneshot issue that carries the agreed text.
+- **Screens** (§9.14.4): when `design.style` is `true`, it reads the style guide with the other context. An issue for work that a screen shows gets a `## Screens` section with paths from `design.screens`. In every project, when at least one draft builds UI that no screen shows, and no open `Design screens:` issue exists (an update issue does not count), `backlog` drafts one more issue, `Design screens: <scope>`, in the form of the kickoff of `screens` (§9.14.4). With an open one, `#<k>`, it drafts none and adds `Warning: #<k> (Design screens) is open; /loom:screens can add <the screens> to its scope`. A project whose drafts build no UI hears nothing about screens. When `design.screens` is not empty, every activity starts with the attach step: it proposes an issue for each screen that no issue names, and edits the confirmed issues with `gh issue edit`.
 - Issue bodies are written to `<workDir>/_drafts/` (ignored by git), never elsewhere in the repository tree.
 - Without `.claude/loom.json` it points to `/loom:setup`. With an active task it says so once; new issues do not change the task. When the first message of the run is the final message, it says so in a `Warning:` line of the block (`Warning: task #<n> is active on <branch>; new issues do not change it`), not in a line before the block.
 
@@ -636,6 +662,16 @@ Other untracked files of the empty repository (e.g. the files of `uv init`) go i
 8. Ends with a `Next:` line from `next.command` and `next.clear` (§7.4). For a new task it is the first phase of the mode, without `/clear`: `/loom:research-questions` (full), `/loom:research` (quick), or `/loom:implement` (oneshot). A restored task, or an existing branch, has its own state, so the command can be any other. When the issue has a `## Screens` section, each path that is not in `design.screens` of its final `loom-state --json` gets a `Warning:` line (§9.14.4).
 
 If the issue already has an archived task directory, offers to restore it from `_archive/` instead. The setup issue ("Set up loom") is refused with `Next: /loom:setup`.
+
+**Missing screen (§9.14.5).** One question, asked only for a new task whose issue builds or changes UI (judged from its title and body), has no `## Screens` section, and runs in `quick` or `full` mode (the flag, the label, or the proposed mode). A task is new when no task directory of the issue exists, active or archived (**start fresh** after the restore offer counts as new), and `git branch --list '*/<n>-*'` lists no branch; the branch for an existing task directory is not a new task. `oneshot` skips it: the change is trivial. The question comes once, in the message of the mode and branch confirmations when there is one, before the branch exists. Exactly one option is recommended:
+
+| Option | Recommended when | Then |
+|---|---|---|
+| Draw first with `/loom:screens` | No screen shows the work, and the issue adds a screen or a new state of one | Stops before the branch: `Result: #<n> waits for its screen; no branch created`, `Next: /loom:screens <the screens that #<n> needs>`. The kickoff of `screens` adds these screens to the scope of an open screens issue (§9.14.6). One exception: when a branch `docs/<k>-loom-screens` exists, a screens task is already open, and `screens` would read the argument as the answer of its open stage; then the line is `Next: /loom:screens` alone, after `Warning: screens task on <that branch> is open; add the screens of #<n> there as feedback`. |
+| Start without a screen | No screen shows the work, and the issue only changes an existing part of the UI | Continues; nothing records the answer |
+| Attach an existing screen, only when `design.screens` is not empty | A screen of `design.screens` shows the work | Stops the same way, `Next: /loom:backlog`: its attach step adds the screen to the issue |
+
+When the issue's Context has `Depends on #<k>` and `#<k>` is an open `Design screens:` issue, the question says so. The question lives in `start-task`, not in the `design` phase: there the branch is already cut and the ticket already copied, so "draw first" would need a rebase and a ticket refresh, and quick mode has no design phase.
 
 **Screens task (§9.14.6):** an issue whose title starts with `Design screens:` is refused with `Next: /loom:screens`, before the restore offer: `screens` owns the branch and the ticket of a screens task. It continues or restores the task of the issue, or its next kickoff offers the issue (also an update issue `Design screens: update <screen ID>`).
 
@@ -1133,7 +1169,12 @@ Before M10, loom had no place for UI design. A task that built a screen got its 
 
 Principles:
 
-1. **Optional.** A project without a style guide and without screens sees no change: no skill asks, writes, or checks anything for design. The one exception is onboarding (§9.13.4): when its docs map takes the default design directory, it also sets `docs.style` and `docs.screens`, without a question of their own.
+1. **Optional.** A project without a style guide and without screens sees no change: no skill asks, writes, or checks anything for design, with three exceptions:
+   - onboarding (§9.13.4): when its docs map takes the default design directory, it also sets `docs.style` and `docs.screens`, without a question of their own;
+   - `backlog` drafts one `Design screens:` issue when its drafts build UI that no screen shows (§9.14.4);
+   - `start-task` asks one question when a UI issue without a `## Screens` section starts in `quick` or `full` mode (§9.3, §9.14.5).
+
+   A project whose issues build no UI still sees no change.
 2. **Product level, not a phase.** Design happens between tasks, for the features that come next. No mode gets a new phase.
 3. **Files in git are the source of truth.** Every skill except `screens` reads only files in the repository. Claude Design, Figma, or a hand-written page is a producer of those files.
 4. **A screen is a reference, not code.** It shows look, content, and behavior. The implementer builds it with the project's own components.
@@ -1264,18 +1305,25 @@ The issue format (`backlog/references/issue-format.md`) gets one optional sectio
 ```
 
 - One line per screen that the issue implements, as the path from the git top level. The section is left out when the issue has no screen.
-- The issue of a screens task (title `Design screens: …`, §9.14.6) has no `## Screens` section. It draws screens; it does not implement them.
+- The issue of a screens task (title `Design screens: …`, §9.14.6) has no `## Screens` section. It draws screens; it does not implement them. Its Acceptance Criteria have one line per screen and state, so the limit of 1-6 criteria of the issue format does not hold for it.
 - `start-task` copies the issue into the ticket verbatim, so every phase that reads the ticket sees the paths. Its final `loom-state --json` runs on the task branch: a new branch is cut from the updated main branch; a restored task or an existing branch keeps its own base (§9.3). A path that is not in that `design.screens` gets the line `Warning: screen <path> is not in design.screens; add the screen file first, or fix the issue` in its final message.
 - `backlog` writes the section when it drafts an issue for work that a screen shows.
 - **Attach.** When `design.screens` is not empty, `backlog` runs this step first, with every activity. It reads the `## Screens` sections of all issues, open and closed (`gh issue list --state all --limit 1000`; a repository with more issues is not covered). It lists every screen that no issue names. For each one it proposes: add it to an open issue, or draft a new issue. After one confirmation it writes each new body to `<workDir>/_drafts/issue-<k>-screens.md` and runs `gh issue edit <k> --body-file <file>` (§16.4). It changes nothing else in the body.
-- An issue that needs a new screen and has none: `backlog` says so and names `/loom:screens`.
+- **The screens draft.** In every project, a *UI draft* of `backlog` is a draft whose work builds or changes UI that no screen of `design.screens` shows. When at least one draft is a UI draft, and no open issue whose title starts with `Design screens:` exists (an update issue `Design screens: update <screen ID>` does not count), `backlog` drafts one more issue, `Design screens: <scope>`, in the form of kickoff step 5 of `screens` (§9.14.6): Acceptance Criteria with one line per screen and state (`- [ ] <screen ID>: <what the state shows>`), the labels `type:docs`, `size:S`, and `mode:oneshot` that exist, and no `## Screens` section.
+  - The scope, in the order of the work: without a style guide (`design.style` is `false`), the shell (the navigation of the product map) and the screens of the first two or three UI drafts; with a style guide, the screens of the first two or three UI drafts.
+  - The shell is not a screen ID and gets no Acceptance Criteria line of its own: it is drawn with the first screen of the scope, and that screen's line names it, e.g. `- [ ] <screen ID>: default, with the shell (<the navigation>)`.
+  - Each of those UI drafts gets `Depends on` the screens draft, and the screens draft gets `Depends on` the vision draft when one exists: the kickoff of `screens` reads the vision for the product map. Later UI drafts get no such dependency; their screens come in later screens tasks, in groups, and `start-task` asks when such a task starts (§9.3).
+  - The user may drop the screens draft and work without screens; `backlog` then removes its `Depends on` lines from the other drafts, as for every dropped draft (§9.2).
+  - With an open screens issue `#<k>`, `backlog` drafts none and adds `Warning: #<k> (Design screens) is open; /loom:screens can add <the screens> to its scope` to the final message.
+  - The existing rules do the rest: Prioritize recommends an issue that unblocks others, so the screens issue comes after the vision issue and before its UI issues; the final message then names `/loom:screens` (§9.2); the kickoff takes the open screens issue as the issue of its task, with its Acceptance Criteria as the proposed scope and the screens of its argument added (§9.14.6); after the merge, the attach step adds the screens to the issues.
 
 #### 9.14.5 Screens in the phases
 
-A rule about screens applies only when the ticket has a `## Screens` section. A rule about the style guide applies only when `design.style` is `true`.
+A rule about screens applies only when the ticket has a `## Screens` section; the one exception is the `start-task` row, which applies when the issue has none. A rule about the style guide applies only when `design.style` is `true`.
 
 | Component | Rule |
 |---|---|
+| `start-task` | A new task whose issue builds or changes UI and has no `## Screens` section, in `quick` or `full` mode: one question before the branch exists (§9.3). Draw first stops with `Next: /loom:screens <the screens that #<n> needs>`; start without continues, and nothing records the answer; attach (only when `design.screens` is not empty) stops with `Next: /loom:backlog`. `oneshot` asks nothing. |
 | `research-questions` | Never opens a screen. It leaves the `## Screens` paths out of Key Context Pointers: a screen shows what will be built (§2, principle 2). It adds one descriptive question: which UI components, styles, and tokens exist in the code, and where. |
 | `research` | Never opens a screen, in any mode. |
 | `research-questions`, `research`, and the agents `codebase-locator`, `codebase-analyzer`, `codebase-pattern-finder` | When `design.screens` is not empty, both skills name `docs.screens` in every agent prompt as an excluded path (`Excluded path: <docs.screens>`), and their own Grep, Glob, and Read calls follow the agents' rule. An agent never reads a file at or below that path. Every search or listing that starts at its parent or higher excludes the path in the call itself: Grep with `glob: "!<path>/**"`, `git ls-files` with the pathspec `':(exclude)<path>'`, `find` with `-not -path '*<path>/*'`. Glob has no exclusion, so it gets a `path` or a pattern that does not reach the path; `ls` never runs on the path or below it. The path appears in a tool input only inside such an exclusion. A match below it that still shows up is dropped and never opened. Without the exclusion a search from the git top level reaches the screens: they are tracked files, unlike the ignored `workDir`. Without this rule, a search for colors or for the feature would find the inline styles and the text of a screen. |
@@ -1330,7 +1378,7 @@ The work of `screens` is a screens task: an issue, the branch `docs/<n>-loom-scr
 3. On a canvas, runs the drift check (§9.14.7). The branch and the task directory do not exist yet, so the check only reads and compares: its answers feed the scope of step 4.
 4. Proposes the scope: the screens of this task and the states of each one (default, and those of empty, loading, and error that apply). Each screen names the vision item or the issue that it serves. A screen that serves neither is not in the scope. Each screen also names its base screen, and a screen that changes the shell names the shell change with the affected existing screens (Base screens and shell changes, below). It also lists every open issue whose title starts with `Design screens:` and that has no branch `docs/<k>-loom-screens`:
    - an update issue, `Design screens: update <screen ID>` (§9.14.5): the user chooses which ones this task covers. A covered update issue whose Acceptance Criteria has `<screen ID>: shell updated (<change>)` (an issue of **leave them**, below) joins the Scope as an update entry, with its `Shell change:` line. Any other covered update issue joins as a screen whose base screen is its own landed file. The list leaves out an update issue whose Context names the issue that becomes the issue of this task: an earlier run of this kickoff created it for a later task;
-   - any other one (a kickoff that stopped after it created the issue, or an issue written by hand): it becomes the issue of this task. With several, the user picks one; the others are named and stay open.
+   - any other one (a kickoff that stopped after it created the issue, an issue that `backlog` drafted for its UI drafts (§9.14.4), or an issue written by hand): it becomes the issue of this task. With several, the user picks one; the others are named and stay open. Its Acceptance Criteria are the proposed scope; the screens that the argument names join it.
 
    When `design.pathConflicts` is not empty, the proposal also shows each conflict and the new paths of the design paths step (below). The one confirmation of this step covers them, the base screens, and the choice for the screens that a shell change affects; the user can name other paths instead.
 5. After one confirmation, creates the issue `Design screens: <scope>` in the issue format, with the labels `type:docs`, `size:S`, and `mode:oneshot` that exist. A reused issue gets the new title and the confirmed scope as its body instead (`gh issue edit`), and no label change. The body is written to `<workDir>/_drafts/issue-screens.md` first. Acceptance Criteria has one line per screen and state, and one line `- [ ] <screen ID>: shell updated (<change>)` per update entry. Context ends with one line `Covers #<k>` per covered update issue.
@@ -1493,7 +1541,7 @@ M10a and M10b are done: their changes are in the sections below (the Milestone c
 | §7.4, `_shared/final-answer.md` | `/loom:screens` from `next.command` is written as it is, like `/loom:setup` | M10b, done |
 | §8.2, §8.3 | `docs.style`, `docs.screens`, the `design` object; `task.screens`, the reserved slug | M10a, done; M10b, done |
 | §9.0 | `screens` in the model and effort table: inherit, default | M10b, done |
-| §9.2, §9.3 | `backlog`: the `## Screens` section and attach; `start-task`: the warning, and the refusal of a screens issue | M10a, done; M10b, done |
+| §9.2, §9.3 | `backlog`: the `## Screens` section and attach, and the screens draft for UI drafts; `start-task`: the warning, the refusal of a screens issue, and the question about a missing screen | M10a, done; M10b, done; backlog discovery, done |
 | §9.4–§9.10, §10.1 | The rules of §9.14.5, the excluded path of the research agents included | M10a, done |
 | §9.8–§9.12 | A screens task in `iterate`, `implement`, `describe-pr`, `finish-task`, and `next`; rows 2, 2b, and 2d | M10b, done |
 | §13.2 | Key Context Pointers leave out the `## Screens` paths; the brief of a screens task, with the base screen of each screen | M10a, done; M10b, done; base screens, done |
@@ -1975,7 +2023,7 @@ loom uses an **STE-lite** style, inspired by ASD-STE100, defined in `_shared/wri
 CLAUDE.md                        # short: what the project is, commands, links into docs/
 docs/
 ├── product/
-│   └── vision.md                # what, for whom, non-goals
+│   └── vision.md                # what, for whom, goals, non-goals, product map, later
 ├── architecture/
 │   ├── overview.md              # components, data flow, diagram
 │   └── decisions/
@@ -2351,6 +2399,10 @@ evals/
 - On the code of the design paths step (§9.14.6), the full suite passed 7 of 7 cases locally, with every grader (1 run each, haiku, macOS, Homebrew git, 0.40 USD in total, 2026-11-24). No case runs that step: the fixtures have no path conflict.
 - On the code of base screens (§9.14.6), the full suite passed 8 of 8 cases locally, with every grader (1 run each, haiku, macOS, Homebrew git, 0.39 USD in total, 2026-11-30). `screens-local-base` also passed 3 of 3 runs. In its first run, before the skill named the Read tool for a base screen, the draft kept the whole shell, but the model read the base screen with `cat` in a chained Bash call, and the grader `base-read` failed. The shell change path has not run: no case has a shell change.
 - On the code of the final message format (§7.4), the full suite passed 8 of 8 cases locally at the threshold 0.99 (1 run each, macOS, Homebrew git, 0.40 USD in total, 2026-12-03). The advisory grader `final-message-starts-with-block` failed in `implement-manual`: the last message had an opening sentence before the block. In the full run before it, `screens-local` and `screens-local-base` each failed on other graders. In a kept trace of such a failure, the model read project files below the plugin directory, and the permission system denied the Read. Each of the two cases then passed 4 of 4 runs, as it did on the main branch the same day.
+- On the code of the backlog discovery (§9.2), no full local run had every case pass: two full runs each had one failing case, a different one each time (1 run per case, threshold 0.99, macOS, Homebrew git, 0.37 and 0.24 USD, 2026-12-03). Every case got a full score in at least one run. Of the files that a case reads, the change touches only the glossary of `_shared/writing-style.md`.
+  - First run: `design-full` failed on the grader `screen-path-named`. The case then passed 4 of 4 runs.
+  - Second run: `research-full` stopped before it wrote the research (0.01 USD). No trace was kept, so the cause is not known. In 4 more runs it did not stop early: 3 runs got a full score, and one failed on the grader `screens-never-touched` for a correct exclusion, the Grep glob `!{.loom/tasks,docs/design/screens}/**`. The grader does not accept this brace form yet.
+  - No case runs `backlog` or the question of `start-task` about a missing screen: `backlog` stops without a working `gh`, and eval runs have none.
 - `make eval` runs the suite with `--scaffold --ablation none --no-publish --trust-plugin`, `--threshold 0.99` (the advisory graders above), a `--max-cost-usd` ceiling, and the narrowest `--allow-tools` set: `Write Edit 'Bash(git *)' 'Bash(make *)' 'Bash(loom-state *)' 'Bash(*/bin/loom-state *)'`. It is not part of `make check`. It puts the plugin's `bin/` on `PATH` (the eval runtime does not) and, on macOS only, the developer directory (`xcode-select -p`) first.
 - In loom's CI: `make check` (unit tests and `claude plugin validate --strict`), then `make test` on Python 3.9, on every PR and push to `main` (`.github/workflows/ci.yml`, §21). The evals run only on demand (`.github/workflows/eval.yml`, `workflow_dispatch`, repository secret `ANTHROPIC_API_KEY`), never on a schedule: they cost tokens.
 - `make eval` runs every case, locally and in the Evals workflow. The Evals workflow runs all 8 cases on a pinned `macos-26` runner. Linux cannot run the skill cases: the eval sandbox breaks every Bash call there (§24.2).
@@ -2455,6 +2507,19 @@ None. Onboarding existing repositories moved to §23.1 (M9, §9.13). It migrates
 ### 24.2 To verify against current Claude Code docs during implementation
 
 Still open: the five items of the `Artifact` tool and the canvas in §9.14.10, for the live run of M10b.
+
+Resolved (a live run of `backlog` on a new product, 2026-12-03):
+
+- **`/loom:backlog <idea>` on a skeleton vision** (Claude desktop app, Code tab, Opus 5.5; a new product, a platform for tutors and students). The run had one message of the user with the idea, 8 closed questions in two `AskUserQuestion` calls, then 12 full issue drafts in one chat message of 14.7 thousand characters. What the user found wrong:
+  - too few questions and no open one; no feature that the user did not name was proposed;
+  - silent decisions: three features, one of which the user had asked for, went out of scope in one sentence, and other decisions were only inside issue bodies;
+  - the vision was never discussed: the model wrote it and put it into draft 1;
+  - no product map: nobody discussed which sections each role gets;
+  - no screens step: no draft had a `## Screens` section and no screens task was proposed, so each task would invent its UI and the first one the navigation;
+  - risks never raised: consent for recordings, the cost of an external service, notifications;
+  - twelve full bodies in the chat were hard to read.
+
+  Cause: "Discuss" asked only what the context did not answer and stopped when the user agreed on the issues; "Fill the vision" ran first only for an empty argument; only a project with design files heard about a missing screen; Create issues showed every full body; no skill asked about a missing screen when a UI task started. Decision: the discovery of `backlog` (the vision first, then at most three discovery rounds: the product map, the features, risks and assumptions), the draft files before the confirmation with a table and an explicit assumptions list, the `Design screens:` draft for UI drafts in every project (§9.2, §9.14.4), and the question about a missing screen in `start-task` (§9.3).
 
 Resolved (the fast setup on a new python-uv project, 2026-12-03):
 

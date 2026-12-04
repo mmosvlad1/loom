@@ -214,7 +214,7 @@ Run [the `gh` check](#values) before step 1: the kickoff reads and writes issues
 1. **Working tree.** If `workingTree` is `dirty`, refuse, as `start-task` does. Show `git status --short`. Offer the stash of `git-flow.md` (confirmation), with `<workDir>` in place of `<task dir>` when no task is active. Without "yes", stop: `Result: working tree has uncommitted changes`, `Next: stash or commit them, then /loom:screens`.
 2. **Read.** Read the vision (`docs.vision`), the style guide (`docs.style`, when `design.style` is `true`), the list `design.screens`, and the open issues: `gh issue list --state open --limit 100 --json number,title,labels,body`.
 3. **Drift check.** On a canvas, when `design.canvas` is not `null`: run the [drift check](#drift-check). It only reads and compares. Its answers feed the scope of step 4.
-4. **Scope.** Propose the scope: the screens of this task and the states of each one (default, and those of empty, loading, and error that apply). Take the argument as the user's scope, if any.
+4. **Scope.** Propose the scope: the screens of this task and the states of each one (default, and those of empty, loading, and error that apply). Take the screens of the argument into the scope, if any.
    - Each screen names the vision item or the issue that it serves. A screen that serves neither is not in the scope.
    - Each screen names its base screen. Propose the base screens as [Base screens](#base-screens) describes.
    - When a screen of the scope changes the shell (a new tab, a new navigation item), name the [shell change](#shell-changes), list the affected existing screens, and show the choice for them.
@@ -222,7 +222,7 @@ Run [the `gh` check](#values) before step 1: the kickoff reads and writes issues
      - an update issue, `Design screens: update <screen ID>`: the user chooses which ones this task covers. Leave out an update issue whose Context names the issue that becomes the issue of this task: an earlier run of this kickoff created it for a later task.
        - A covered update issue whose Acceptance Criteria has `<screen ID>: shell updated (<change>)` joins the Scope as an update entry, with its `Shell change:` line ([Shell changes](#shell-changes)).
        - Any other covered update issue joins the Scope as a screen whose base screen is its own landed file: `` base: `<screen ID>` ``.
-     - any other one (a kickoff that stopped after it created the issue, or an issue written by hand): it becomes the issue of this task. With several, the user picks one; the others are named and stay open.
+     - any other one (a kickoff that stopped after it created the issue, an issue that `backlog` drafted, or an issue written by hand): it becomes the issue of this task. With several, the user picks one; the others are named and stay open. Its Acceptance Criteria are the proposed scope; the screens that the argument names join it.
    - When `design.pathConflicts` is not empty, also show each entry and the proposal of [Design paths](#design-paths). The confirmation below covers the new paths. The user can name other paths instead.
    - Show the issue command and the branch of step 5 and step 6 in the same message. Ask for confirmation once. It covers the base screens, the choice between two shells ([Base screens](#base-screens)), and the choice for the affected screens of a shell change. Without "yes", stop: `Result: no screens task started; nothing changed`.
 5. **Issue.** After the confirmation:

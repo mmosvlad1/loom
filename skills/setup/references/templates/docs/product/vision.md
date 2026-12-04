@@ -17,3 +17,11 @@
 ## Non-Goals
 
 <!-- What the product deliberately does not do. -->
+
+## Product map
+
+<!-- For each role, a ### heading and the sections of the product (tabs, pages, or command groups), one line each with its main flow. -->
+
+## Later
+
+<!-- Features that are agreed but not in the first version, one line each, with the reason. -->
