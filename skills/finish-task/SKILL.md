@@ -116,7 +116,7 @@ Otherwise change nothing: no file, no unticked line, another state of the check,
 2. Ask for confirmation. When step 3 found no check at all (`missing`), ask for its explicit confirmation.
 3. After "yes", when the CI item gets its tick, do this first:
    - Change `[ ]` to `[x]` in that line of `<task dir>/pr-body.md` with the Edit tool.
-   - Run `gh pr edit --body-file <task dir>/pr-body.md`. The permission system asks for it (an ask rule); that is intended.
+   - Run `gh pr edit --body-file <task dir>/pr-body.md`. `setup` writes no allow rule for `gh pr edit`, so the permission system may ask for it; the user can usually allow it for good there.
    - If `gh pr edit` fails, add `Warning: gh pr edit failed: <the error>; the CI item on GitHub is not ticked`. Continue with the merge.
 4. Then run:
    `gh pr merge --squash --delete-branch --subject '<title>' --match-head-commit <head sha>`
@@ -151,8 +151,8 @@ Only for the setup task. Otherwise skip this step:
 - On the task branch (this run started there): `task.setup` was `true` in the state at the start (`<setup task>`).
 - On the main branch ([Resume on the main branch](#resume-on-the-main-branch)): the state has no task, so take it from the ticket. The first `# ` heading of `<task dir>/00-ticket.md` is `Set up loom`.
 
-1. Read the rules that apply to `<main>`: `gh api repos/{owner}/{repo}/rules/branches/<main>`. This GET is read-only and needs no confirmation. The permission system still asks for it (the `Bash(gh api *)` ask rule); that is intended. (The list endpoint `…/rulesets` has no `conditions`, so it cannot tell which branch a ruleset targets.) If a rule of type `required_status_checks` lists `<required check>` as a `context` in `parameters.required_status_checks`, a ruleset already requires the check: skip this step. If the GET fails with HTTP 403 or 404, the rules are unknown: continue with item 2. Any other error (network, auth): stop with `Result: <the error>` and `Next: /loom:finish-task #<n>`.
-2. Read the classic branch protection of `<main>`: `gh api repos/{owner}/{repo}/branches/<main>/protection`. This GET is read-only too; the permission system asks for it in the same way. Take the first matching row:
+1. Read the rules that apply to `<main>`: `gh api repos/{owner}/{repo}/rules/branches/<main>`. This GET is read-only and needs no confirmation. `setup` writes no allow rule for `gh api`, so the permission system may ask for it; the user can usually allow it for good there. (The list endpoint `…/rulesets` has no `conditions`, so it cannot tell which branch a ruleset targets.) If a rule of type `required_status_checks` lists `<required check>` as a `context` in `parameters.required_status_checks`, a ruleset already requires the check: skip this step. If the GET fails with HTTP 403 or 404, the rules are unknown: continue with item 2. Any other error (network, auth): stop with `Result: <the error>` and `Next: /loom:finish-task #<n>`.
+2. Read the classic branch protection of `<main>`: `gh api repos/{owner}/{repo}/branches/<main>/protection`. This GET is read-only too; the permission system may ask for it in the same way. Take the first matching row:
 
    | Result | Action |
    |---|---|

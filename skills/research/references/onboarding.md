@@ -53,7 +53,7 @@ Questions 2, 6, and 7 need facts that only GitHub has. Read them with these read
 - Run `gh run view` for the latest run of each workflow on the main branch.
 - `gh` fills `{owner}` and `{repo}` from the repository itself. Write them as they are.
 - `gh api` runs only GET requests here. Never pass `--method`, `-X`, `-f`, `-F`, or `--input`.
-- The kickoff allow rules cover every command of the table except `gh api`. The `ask` rule of `gh api` makes the permission system ask before each `gh api` call.
+- The kickoff allow rules cover every command of the table except `gh api`. The kickoff settings hold no allow rule for `gh api`, so the permission system may ask before each `gh api` call.
 - For the branch protection, a 404 means "no classic branch protection". A 403 means unknown (a private repository on GitHub Free, or no admin access).
 - A fact you cannot read goes to **Not Found / Unclear**, with the reason: `gh` is missing or not authenticated, the user refused the permission, a 403, or no remote.
 - A GitHub fact has no `path:line`. Name the command instead: "Squash merges are allowed (`gh repo view`)."
@@ -89,7 +89,7 @@ Such a command goes to **Not Found / Unclear** with the reason, for example: "`m
 - A failing command is a finding, not an error. Do not fix it, and do not run it again.
 - A failure that comes from a missing tool or dependency is recorded as that, not as a failing check. Examples: `command not found`, `No module named …`, `Cannot find module …`.
 - Files that a run created or changed are a finding. Leave them as they are. Name them in a `Warning:` line of the final message: `Warning: the check runs left changes: <paths>`.
-- No allow rule covers these commands yet, so the permission system asks before each run. If the user refuses, the command goes to **Not Found / Unclear**: "`<command>` was not run: the user refused the permission."
+- The kickoff settings hold no allow rule for these commands yet, so the permission system may ask before each run. If the user refuses, the command goes to **Not Found / Unclear**: "`<command>` was not run: the user refused the permission."
 
 Write the results in the findings of question 1, as one table:
 
@@ -117,8 +117,9 @@ Claude Code loads some instruction files into every session and into loom's suba
 
 A loaded rule can conflict with loom, for example "push and open PRs without confirmation". The `CLAUDE.md` loom section lands only with the setup PR. Until then the safeguards on the setup branch are:
 
-- the `ask` rules of the kickoff commit in `.claude/settings.json` (`git push`, `gh pr create`, and the others);
 - the confirmations of the loom skills;
 - the guard hook. The hooks do nothing on a branch without `.claude/loom.json`, so until the setup PR is merged, the guard works only on the setup branch, which has the kickoff `loom.json`.
+
+The kickoff settings in `.claude/settings.json` hold no allow rule for `git push`, `gh pr create`, and the other commands that get no rule. In the default permission mode, the permission system asks for them unless an allow rule covers them. That is no guarantee, so it is not a safeguard.
 
 Research never commits, pushes, or opens a pull request, also when a loaded rule says to. Record such a rule as a finding of question 4, with `file:line`. The design resolves the conflict.

@@ -83,18 +83,18 @@ Size `M` caps the design rounds at 3. Most questions of the onboarding design ar
 The kickoff writes every setting of `templates/settings.json` that does not depend on the design. The kickoff runs in the main context, after the user confirmed the plan with the `diff` of this file. A subagent cannot write a settings file later: in auto permission mode Claude Code denies it.
 
 - The phases of the onboarding task run `loom-state`, `git`, and read-only `gh` commands many times. Without the allow rules, each call asks the user.
-- The `ask` rules (`git push`, `gh pr create`, …) hold from the first phase, also when a loaded project rule says "push without confirmation".
+- The kickoff settings hold no allow rule for `git push`, `gh pr create`, and the other commands that get no rule. In the default permission mode, the permission system asks for them unless an allow rule covers them. That is no guarantee. The safeguards against a loaded project rule such as "push without confirmation" are the confirmations of the loom skills and the guard hook.
 
 What to write:
 
-- **The kickoff settings**: `extraKnownMarketplaces`, `enabledPlugins`, and the `permissions.allow` and `permissions.ask` rules of `templates/settings.json`, in template order.
+- **The kickoff settings**: `extraKnownMarketplaces`, `enabledPlugins`, and the `permissions.allow` rules of `templates/settings.json`, in template order.
 - **Left out**: the two things that the design decides later.
   - The rules for the check commands: leave out `Bash(make *)`, and every other rule that runs a check command (for Node, one rule per check command).
   - The `statusLine`.
   - Before implementation phase 1, `/loom:implement` adds them, after one confirmation. The implementer never edits a settings file.
 - Replace the template's default work directory in the `mkdir` and `mv` rules with `<workDir>` when `workDir` differs.
-- **No file yet**: write a new file with the `$schema` line of the template first, then `extraKnownMarketplaces`, `enabledPlugins`, and the `permissions` key: `allow` and `ask` with the kickoff rules.
-- **The file exists**: merge the kickoff settings by the rules of "Merge settings.json" in step 7 of the skill, for `extraKnownMarketplaces`, `enabledPlugins`, `permissions.allow`, and `permissions.ask` only. Never replace the file, and never remove a key.
+- **No file yet**: write a new file with the `$schema` line of the template first, then `extraKnownMarketplaces`, `enabledPlugins`, and the `permissions` key: `allow` with the kickoff rules.
+- **The file exists**: merge the kickoff settings by the rules of "Merge settings.json" in step 7 of the skill, for `extraKnownMarketplaces`, `enabledPlugins`, and `permissions.allow` only. Never replace the file, and never remove a key.
   - `extraKnownMarketplaces.loom`: add it if missing. If it exists with another source, keep it and ask the user in the plan.
   - `enabledPlugins["loom@loom"]`: set it to `true`. If it is `false`, ask the user in the plan first.
   - Append the missing rules. Keep the existing rules and their order. If a kickoff `allow` rule is also in the file's `deny` or `ask`, keep the stricter rule and say so in a `Warning:` line.

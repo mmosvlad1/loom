@@ -265,7 +265,7 @@ If `.claude/settings.json` exists, merge the template into it. Never replace the
 
 - `extraKnownMarketplaces.loom`: add it if missing. If it exists with another source, keep it and ask the user.
 - `enabledPlugins["loom@loom"]`: set it to `true`. If it is `false`, ask first.
-- `permissions.allow` and `permissions.ask`: append the template rules that are missing. Keep the existing rules and their order. If a template `allow` rule is also in the file's `deny` or `ask`, keep the stricter rule and say so in a `Warning:` line.
+- `permissions.allow`: append the template rules that are missing. Keep the existing rules of every list and their order. If a template `allow` rule is also in the file's `deny` or `ask`, keep the stricter rule and say so in a `Warning:` line.
 - `statusLine`: add it only if the file has none and the user wants it.
 - Keep every other key as it is. Keep the file valid JSON (no comments, no trailing commas).
 

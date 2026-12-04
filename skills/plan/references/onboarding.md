@@ -38,7 +38,7 @@ The implementer reads only the plan and the project, never plugin files. So the 
 
 ## Settings of implementation phase 1
 
-The kickoff wrote every other setting of `templates/settings.json`: `extraKnownMarketplaces`, `enabledPlugins`, and the other `permissions.allow` and `permissions.ask` rules. The settings change of implementation phase 1 adds only what the design decided, by the merge rules of setup: add missing keys and rules; never remove or replace one.
+The kickoff wrote every other setting of `templates/settings.json`: `extraKnownMarketplaces`, `enabledPlugins`, and the other `permissions.allow` rules. The settings change of implementation phase 1 adds only what the design decided, by the merge rules of setup: add missing keys and rules; never remove or replace one.
 
 - the allow rules for the check commands: `Bash(make *)` for a `Makefile` entry point, else one rule per check command (for example `Bash(npm run check)`);
 - the `statusLine` of the template, when the design chose the status line.

@@ -296,16 +296,20 @@ class SettingsTemplateTest(unittest.TestCase):
 
     def test_rule_syntax(self):
         perms = self.data()["permissions"]
-        for rule in perms["allow"] + perms["ask"]:
+        for rule in perms["allow"]:
             with self.subTest(rule=rule):
                 self.assertRegex(rule, r"^Bash\([^()]+\)$")
                 self.assertNotIn(":*", rule)
-        self.assertEqual(set(perms), {"allow", "ask"})
+        # No ask rule: each user chooses in the permission dialog (LOOM_SPEC.md 19.3).
+        self.assertEqual(set(perms), {"allow"})
 
     def spec_items(self, label: str) -> List[str]:
         section = spec_19_3()
         part = section.split(label, 1)[1]
-        part = part.split("\n- **", 1)[0] if label.startswith("- **Not**") else part.split("\n- **Not**", 1)[0]
+        if label.startswith("- **No rule**"):
+            part = part.split(".", 1)[0]  # the list of commands ends with the first sentence
+        else:
+            part = part.split("\n- **No rule**", 1)[0]
         return re.findall(r"`([^`]+)`", part)
 
     def test_allowlist_matches_19_3(self):
@@ -331,16 +335,52 @@ class SettingsTemplateTest(unittest.TestCase):
                 self.assertTrue(all(p.startswith(".loom/") for p in rule[5:-1].split()[1:] if p != "-p"), rule)
         self.assertEqual(set(allow), set(expected) | set(moves), "every allow rule comes from §19.3")
 
-    def test_not_allowlisted_are_ask_rules(self):
+    def test_no_rule_commands_get_no_rule(self):
         perms = self.data()["permissions"]
-        items = self.spec_items("- **Not** allowlisted")
+        items = self.spec_items("- **No rule** (each user chooses):")
         commands = [i for i in items if i.startswith(("git ", "gh "))]
-        self.assertEqual(len(commands), 8)
-        self.assertIn("gh issue edit", commands)  # backlog attach and setup's reused issue (§16.4)
-        self.assertEqual(perms["ask"], ["Bash(%s *)" % c for c in commands])
+        self.assertEqual(commands, ["git push", "gh pr create", "gh pr edit", "gh pr merge", "gh issue create",
+                                    "gh issue edit", "gh label create", "gh api"])
+        self.assertNotIn("ask", perms)
         for command in commands:
             with self.subTest(command=command):
-                self.assertFalse(any(r.startswith("Bash(%s" % command) for r in perms["allow"]))
+                for example in (command, command + " --help", command + " x"):
+                    self.assertFalse(any(re.fullmatch(r"Bash\((.*)\)", r) and
+                                         (r[5:-1] == example or (r.endswith("*)") and example.startswith(r[5:-2])))
+                                         for r in perms["allow"]), (command, example))
+        section = spec_19_3()
+        bullet = section.split("- **No rule** (each user chooses):", 1)[1].split("\n---", 1)[0]
+        for needle in ("`setup` writes no rule for them, in neither `permissions.allow` nor `permissions.ask`.",
+                       "Without a rule, the Claude Code permission system decides.",
+                       "It asks by default; in auto mode its classifier decides instead.",
+                       "Its dialog usually offers to allow the command for good (\"Yes, and don't ask again\").",
+                       "When the dialog offers only a one-time approval, the user adds the allow rule in `/permissions`.",
+                       "Claude Code saves a \"don't ask again\" choice as an allow rule in the local settings: "
+                       "`.claude/settings.local.json` at the root of the git repository. It does not change this "
+                       "committed file (§24.2).",
+                       "Each user makes that choice for themselves.",
+                       "A user who allows `gh api` for good also stops the permission prompt for `gh api` calls that "
+                       "change something. The skill's own confirmation for those calls stays (§16.4, `_shared/git-flow.md`).",
+                       "A project that wants a prompt every time, for every collaborator, adds these rules to "
+                       "`permissions.ask` itself. `setup` keeps the existing rules of the file.",
+                       "A project that an older loom version set up keeps its `ask` rules: `setup` never removes a rule. "
+                       "To get the choice, the user deletes them from `permissions.ask` by hand."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, bullet)
+        for gone in ("**Not** allowlisted", "always asked", "cannot skip the prompt", "lets the user allow"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, section)
+        # The checked external fact that the bullet relies on (LOOM_SPEC.md 24.2).
+        fact = read(os.path.join(ROOT, "LOOM_SPEC.md")).split("- **Permission dialog for a Bash command without a rule**", 1)[1]
+        fact = fact.split("\n- **", 1)[0]
+        for needle in ("https://code.claude.com/docs/en/permissions", "checked 2026-12-04",
+                       "\"Yes, and don't ask again for: `<command> *`\"",
+                       "Claude Code saves the rule to `.claude/settings.local.json` at the root of the git repository",
+                       "In auto mode a classifier reviews the call instead of the user.",
+                       "Then the user approves the call once, or adds the rule in `/permissions`.",
+                       "A matching `ask` rule prompts even when an `allow` rule also matches."):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, fact)
 
     def test_skill_loom_state_rules_are_allowlisted(self):
         # The allowed-tools grant lasts one turn; the project allowlist must cover later calls.
@@ -614,7 +654,7 @@ def kickoff_settings() -> Dict:
         data["$schema"] = tpl["$schema"]
     for key in tpl:  # template order
         if key == "permissions" and key in keys:
-            data[key] = {"allow": [r for r in tpl[key]["allow"] if r not in skipped], "ask": list(tpl[key]["ask"])}
+            data[key] = {"allow": [r for r in tpl[key]["allow"] if r not in skipped]}
         elif key in keys:
             data[key] = tpl[key]
     return data
@@ -821,17 +861,19 @@ class OnboardingKickoffTest(RepoTestCase):
         self.assertEqual(data["extraKnownMarketplaces"], tpl["extraKnownMarketplaces"])
         self.assertEqual(data["enabledPlugins"], {"loom@loom": True})
         self.assertNotIn("statusLine", data)
-        allow, ask = data["permissions"]["allow"], data["permissions"]["ask"]
-        self.assertEqual(ask, tpl["permissions"]["ask"])
+        allow = data["permissions"]["allow"]
+        self.assertEqual(list(data["permissions"]), ["allow"])
         # The phases of the onboarding task run these without a prompt (§9.13.2 step 8, §9.13.3 GitHub
-        # facts); gh api and git push stay ask rules.
+        # facts); gh api and git push get no rule, so each user chooses in the permission dialog (19.3).
         for command in ("loom-state --json", "loom-state --json --pr", "git status --porcelain", "git log --oneline",
                         "gh repo view --json name", "gh label list", "gh issue list", "gh run list", "gh run view 1"):
             with self.subTest(command=command):
                 self.assertTrue(any(r == "Bash(%s)" % command or (r.endswith(" *)") and
                                     (command + " ").startswith(r[5:-3] + " ")) for r in allow), command)
-        self.assertIn("Bash(gh api *)", ask)
-        self.assertIn("Bash(git push *)", ask)
+        for command in ("gh api repos/o/r/milestones", "git push -u origin main", "gh pr create --fill"):
+            with self.subTest(no_rule=command):
+                self.assertFalse(any(command.startswith(r[5:-2]) if r.endswith("*)") else command == r[5:-1]
+                                     for r in allow), command)
         self.assertFalse(any(r.startswith("Bash(make") for r in allow))
         # The merge into an existing file follows the skill's own rules.
         for needle in ("\"Merge settings.json\" in step 7 of the skill", "Append the missing rules",
